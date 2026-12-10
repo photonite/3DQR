@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { encode } from "../lib/color-qr/encode";
 import { ColorQRError, DEFAULT_LEVEL, LEVELS, maxDataSize, type Level } from "../lib/color-qr/format";
 
@@ -19,6 +19,7 @@ export default function Generate() {
   const [level, setLevel] = useState<Level>(DEFAULT_LEVEL);
   const [url, setUrl] = useState<string>();
   const [error, setError] = useState<string>();
+  const full = useRef<HTMLDialogElement>(null);
 
   const size = new TextEncoder().encode(text).length;
   const max = maxDataSize(level);
@@ -42,8 +43,7 @@ export default function Generate() {
   }
 
   return (
-    <section>
-      <h2>Generate</h2>
+    <section className="card">
       <label htmlFor="text">Text</label>
       <textarea id="text" rows={6} value={text} onChange={(e) => (setText(e.target.value), clear())} />
       <div className="row">
@@ -58,7 +58,9 @@ export default function Generate() {
         <span id="count" className={size > max ? "error" : undefined}>
           {size.toLocaleString("en-US")} / {max.toLocaleString("en-US")} bytes
         </span>
-        <button onClick={generate}>Generate</button>
+        <button className="primary" onClick={generate}>
+          Generate
+        </button>
       </div>
       {error && (
         <p role="alert" className="error">
@@ -67,11 +69,19 @@ export default function Generate() {
       )}
       {url && (
         <figure>
-          {/* A blob URL: next/image has nothing to optimize here. */}
-          <img src={url} alt="Generated color QR code" />
-          <a href={url} download="color-qr.png">
-            Download PNG
-          </a>
+          {/* On white in every theme. A blob URL: next/image has nothing to optimize here. */}
+          <img className="code" src={url} alt="Generated color QR code" />
+          <figcaption className="row">
+            <button onClick={() => full.current!.showModal()}>Full screen</button>
+            <a className="button" href={url} download="color-qr.png">
+              Download PNG
+            </a>
+          </figcaption>
+          {/* A modal dialog also closes with Escape and with Android's back action. */}
+          <dialog ref={full} className="code-full" aria-label="Code on the full screen">
+            <img className="code" src={url} alt="Generated color QR code, full screen" />
+            <button onClick={() => full.current!.close()}>Close</button>
+          </dialog>
         </figure>
       )}
     </section>

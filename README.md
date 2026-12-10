@@ -23,11 +23,18 @@ npm start          # serve the production build
 
 Encoding and decoding run in the browser. Nothing you enter or upload is sent anywhere.
 
+## The app
+
+- **Read** (`/`, the home page): scan a code with the camera, or upload an image of one.
+- **Create** (`/generate`): turn text into a code, download it as a PNG, or show it full screen for another device to scan.
+
+The two are in a bar at the bottom on phones and in the header on computers. The app follows the device's light or dark setting; the switch in the header can fix it to either, and the choice is remembered on that device. Codes are always shown on white.
+
 ## Reading a code from a photo
 
-1. Generate a code and show it on a screen, as large as is comfortable.
+1. Create a code and show it on a screen with "Full screen".
 2. Photograph it with all four black corner markers in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
-3. Upload the photo under "Read". The four markers are found and the code is read, whichever way up the photo is.
+3. Upload the photo on the home page, under "Upload an image". The four markers are found and the code is read, whichever way up the photo is.
 4. If the markers are not found or reading fails, click the center of each: top left, top right, bottom right, bottom left, as seen with the color strip at the top. "Start over" clears the marks.
 
 Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.
@@ -40,6 +47,9 @@ Browsers open a camera only on `localhost` or over HTTPS. To scan with a phone o
 2. On the phone, open the `https://` address it prints. The certificate is self-signed, so the browser warns once: choose "Advanced", then proceed.
 3. Tap "Scan with camera" and allow access. If the browser never asks, check that the browser app has the camera permission in the phone's settings.
 4. Point the camera at a code on another screen, with all four corner markers in the picture, and hold steady.
+5. The result appears over the page, to copy or to scan again.
+
+On a phone the camera picture fills the screen, with the browser's bars hidden where the browser can do that (iPhone Safari cannot). Its edges are cut off to fit, but the whole frame is read. Close it with the button at the top or the phone's back action.
 
 While `dev:phone` runs, anyone on the network can open the app. The certificate is kept in `certificates/`, which git ignores. If the machine has several network addresses, set `PHONE_HOST` to the one to use.
 
@@ -47,7 +57,7 @@ Each video frame is read on its own, so a code has to be readable in a single fr
 
 ## Color photo test
 
-Measures which of 16 or 8 colors can still be told apart in a photo of a screen. Open `/photo-test` (linked from the home page).
+Measures which of 16 or 8 colors can still be told apart in a photo of a screen. Open `/photo-test` (linked at the bottom of every page).
 
 1. Choose the number of squares per side and the number of colors. Set the screen brightness you want to test and avoid reflections.
 2. Photograph the chart so that all four black corner markers are in the picture and it fills as much of the frame as possible.

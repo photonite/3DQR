@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2">
-  <path fill="#ff0000" d="M0 0h1v1H0z"/>
-  <path fill="#00ff00" d="M1 0h1v1H1z"/>
-  <path fill="#0000ff" d="M0 1h1v1H0z"/>
-  <path fill="#000000" d="M1 1h1v1H1z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- The fourth square is dark on a light browser, white on a dark one. -->
+  <style>
+    .fourth { fill: #14151c; }
+    @media (prefers-color-scheme: dark) { .fourth { fill: #ffffff; } }
+  </style>
+  <rect width="7" height="7" x="0" y="0" rx="2" ry="2" fill="#00e0e0" />
+  <rect width="7" height="7" x="9" y="0" rx="2" ry="2" fill="#ff00ff" />
+  <rect width="7" height="7" x="0" y="9" rx="2" ry="2" fill="#ffd000" />
+  <rect width="7" height="7" x="9" y="9" rx="2" ry="2" class="fourth" />
 </svg>

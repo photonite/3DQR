@@ -108,8 +108,8 @@ export default function Read() {
   }, [photo, corners]);
 
   return (
-    <section>
-      <h2>Read</h2>
+    <section className="card">
+      <h2>Upload an image</h2>
       <label htmlFor="file">Color QR code: the PNG, or a photo (JPEG or PNG)</label>
       <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} />
       {photo && (

@@ -5,7 +5,7 @@ import { ColorQRError } from "../lib/color-qr/format";
 import type { Content } from "../lib/color-qr/payload";
 import type { Point } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
-import { CornerPicker, loadPhoto, type Photo } from "./photo";
+import { CornerPicker, loadPhoto, PhotoView, type Photo } from "./photo";
 import Output from "./Output";
 import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
 
@@ -27,8 +27,10 @@ const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could 
 
 export default function Read() {
   const [result, setResult] = useState<Result>();
-  /** Set when the file could not be read directly and is read as a photo. */
+  /** The chosen image. */
   const [photo, setPhoto] = useState<Photo>();
+  /** Set when the file could not be read directly and is read as a photo. */
+  const [marking, setMarking] = useState(false);
   const [corners, setCorners] = useState<Point[]>([]);
   const [hint, setHint] = useState<string>();
   const latest = useRef(0);
@@ -42,6 +44,7 @@ export default function Read() {
     const request = ++latest.current;
     job.current?.cancel();
     setPhoto(undefined);
+    setMarking(false);
     setCorners([]);
     setHint(undefined);
     setResult({ busy: true });
@@ -53,6 +56,8 @@ export default function Read() {
       if (request === latest.current) setResult({ error: (e as Error).message });
       return;
     }
+    if (request !== latest.current) return;
+    setPhoto(loaded);
     try {
       const exact = await exactPixels(file);
       if (request !== latest.current) return;
@@ -66,7 +71,7 @@ export default function Read() {
       job.current = finding;
       const found = await finding.result.catch(() => undefined);
       if (request !== latest.current) return;
-      setPhoto(loaded);
+      setMarking(true);
       setResult(undefined);
       if (found) {
         // Placed like clicks, so that reading and starting over work the same way.
@@ -108,17 +113,8 @@ export default function Read() {
     };
   }, [photo, corners]);
 
-  return (
-    <section className="card">
-      <h2>Upload an image</h2>
-      <label htmlFor="file">Color QR code: the PNG, or a photo (JPEG or PNG)</label>
-      <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} />
-      {photo && (
-        <>
-          <p id="hint">{hint}</p>
-          <CornerPicker photo={photo} corners={corners} onChange={mark} done="All corners marked." />
-        </>
-      )}
+  const outcome = (
+    <>
       {result && "busy" in result && <p id="busy">Reading…</p>}
       {result && "error" in result && (
         <p role="alert" className="error">
@@ -126,6 +122,32 @@ export default function Read() {
         </p>
       )}
       {result && "content" in result && <Output id="output" content={result.content} />}
+    </>
+  );
+
+  return (
+    <section className="card upload">
+      <h2>Upload an image</h2>
+      <label htmlFor="file">Color QR code: the PNG, or a photo (JPEG or PNG)</label>
+      <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} />
+      {photo ? (
+        // Side by side on wide screens.
+        <div className="upload-body">
+          <div>
+            {marking ? (
+              <>
+                <p id="hint">{hint}</p>
+                <CornerPicker photo={photo} corners={corners} onChange={mark} done="All corners marked." fit />
+              </>
+            ) : (
+              <PhotoView photo={photo} />
+            )}
+          </div>
+          <div>{outcome}</div>
+        </div>
+      ) : (
+        outcome
+      )}
     </section>
   );
 }

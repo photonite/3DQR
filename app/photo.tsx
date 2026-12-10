@@ -41,7 +41,7 @@ export async function loadPhoto(file: File): Promise<Photo> {
 }
 
 /** Draws the photo, the marked corners and, if asked, the grid between them. */
-function drawPhoto(canvas: HTMLCanvasElement, photo: Photo, corners: Point[], gridSize?: number) {
+function drawPhoto(canvas: HTMLCanvasElement, photo: Photo, corners: Point[], gridSize?: number, fit?: boolean) {
   canvas.width = photo.preview.width;
   canvas.height = photo.preview.height;
   const context = canvas.getContext("2d")!;
@@ -69,7 +69,8 @@ function drawPhoto(canvas: HTMLCanvasElement, photo: Photo, corners: Point[], gr
   context.fillStyle = "#ff00aa";
   for (const p of corners) {
     context.beginPath();
-    context.arc(p.x * scale, p.y * scale, 4, 0, 2 * Math.PI);
+    // A picture fitted to its space is shown much reduced: its dots are drawn larger.
+    context.arc(p.x * scale, p.y * scale, fit ? Math.max(4, canvas.width / 150) : 4, 0, 2 * Math.PI);
     context.fill();
   }
 }
@@ -82,12 +83,14 @@ interface Props {
   done: string;
   /** Squares per side of a grid to draw over the photo. */
   gridSize?: number;
+  /** Shows the whole photo within its space and the window, instead of across the screen. */
+  fit?: boolean;
 }
 
-export function CornerPicker({ photo, corners, onChange, done, gridSize }: Props) {
+export function CornerPicker({ photo, corners, onChange, done, gridSize, fit }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => drawPhoto(canvasRef.current!, photo, corners, gridSize), [photo, corners, gridSize]);
+  useEffect(() => drawPhoto(canvasRef.current!, photo, corners, gridSize, fit), [photo, corners, gridSize, fit]);
 
   function mark(event: MouseEvent<HTMLCanvasElement>) {
     if (corners.length === 4) return;
@@ -111,7 +114,14 @@ export function CornerPicker({ photo, corners, onChange, done, gridSize }: Props
           Start over
         </button>
       </div>
-      <canvas ref={canvasRef} className="photo wide" onClick={mark} aria-label="Uploaded photo" />
+      <canvas ref={canvasRef} className={fit ? "fitted marking" : "photo wide"} onClick={mark} aria-label="Uploaded photo" />
     </>
   );
+}
+
+/** The uploaded picture on its own, when it was read without marking anything. */
+export function PhotoView({ photo }: { photo: Photo }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  useEffect(() => drawPhoto(canvasRef.current!, photo, []), [photo]);
+  return <canvas ref={canvasRef} className="fitted" role="img" aria-label="Uploaded image" />;
 }

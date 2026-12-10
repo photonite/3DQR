@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Content } from "../lib/color-qr/payload";
+import { previewable, type ImageInfo } from "../lib/image";
 import type { Corners } from "../lib/vision/sampling";
+import ImageOverlay from "./ImageOverlay";
+import { Download, unnamed } from "./Output";
 import ResultSheet from "./ResultSheet";
-import { scanFrame, type Frame, type Job } from "./reader";
+import { scanFrame, trackMarkers, type Frame, type Job } from "./reader";
 
 /** The most detail the camera offers, up to 4K, preferably from the back of the device. */
 const CAMERA: MediaStreamConstraints = {
@@ -23,6 +26,32 @@ const FULL_SCREEN = "(max-width: 40rem), (max-height: 30rem) and (pointer: coars
  * would stop being narrow once full screen, and change layout.
  */
 const TOUCH = "(pointer: coarse)";
+
+/** Where the "Detect images" choice is kept. */
+const DETECT_KEY = "detect-images";
+/** Following a code needs only its markers: frames are reduced to this, which is much quicker. */
+const TRACK_SIDE = 1920;
+/** How often the code under a preview is read again, as its content can change in place. */
+const REREAD_MS = 2000;
+/** Markers missed for no longer than this keep the preview in place. */
+const LOST_MS = 300;
+/** Saving a file can end full screen by itself: that is not the user closing the scanner. */
+const DOWNLOAD_GRACE_MS = 2000;
+
+interface Found {
+  corners: Corners;
+  width: number;
+  height: number;
+}
+
+/** An image read from a code, shown over it. */
+interface Preview {
+  content: Content;
+  image: ImageInfo;
+}
+
+const same = (a: Content, b: Content) =>
+  a.name === b.name && a.data.length === b.data.length && a.data.every((byte, i) => byte === b.data[i]);
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -43,16 +72,42 @@ export default function Scan() {
   const [size, setSize] = useState<string>();
   const [error, setError] = useState<string>();
   const [waiting, setWaiting] = useState(false);
-  const [found, setFound] = useState<{ corners: Corners; width: number; height: number }>();
+  const [found, setFound] = useState<Found>();
   const [content, setContent] = useState<Content>();
   const job = useRef<Job<Frame>>(undefined);
   /** Whether the full-screen scanner added a history entry that is still there. */
   const entry = useRef(false);
   const closer = useRef<HTMLButtonElement>(null);
+  const [detect, setDetect] = useState(false);
+  /** The same, for the loops that outlive a render. */
+  const detecting = useRef(false);
+  const [preview, setPreview] = useState<Preview>();
+  const following = useRef<Job<unknown>>(undefined);
+  const downloaded = useRef(0);
+
+  function choose(on: boolean) {
+    setDetect(on);
+    detecting.current = on;
+    try {
+      localStorage.setItem(DETECT_KEY, on ? "on" : "off");
+    } catch {
+      // Storage can be blocked: the choice then lasts until the page is closed.
+    }
+  }
+
+  // Only the browser knows the stored choice; the server renders it unchecked.
+  useEffect(() => {
+    try {
+      const on = localStorage.getItem(DETECT_KEY) === "on";
+      setDetect(on);
+      detecting.current = on;
+    } catch {}
+  }, []);
 
   function release() {
     session.current++;
     job.current?.cancel();
+    following.current?.cancel();
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = undefined;
     if (video.current) video.current.srcObject = null;
@@ -65,32 +120,49 @@ export default function Scan() {
     setWaiting(false);
     setSize(undefined);
     setFound(undefined);
+    setPreview(undefined);
     if (entry.current) {
       entry.current = false;
       window.history.back();
     }
   }
 
-  /** Reads the newest camera frame, one at a time, until a code is read or the scan ends. */
-  async function scan(mine: number) {
+  /** A function that returns the newest camera frame, reduced to at most `side` pixels. */
+  function camera(side = Infinity) {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    return () => {
+      const source = video.current!;
+      if (!source.videoWidth) return undefined;
+      const scale = Math.min(1, side / Math.max(source.videoWidth, source.videoHeight));
+      canvas.width = Math.round(source.videoWidth * scale);
+      canvas.height = Math.round(source.videoHeight * scale);
+      context.drawImage(source, 0, 0, canvas.width, canvas.height);
+      return { pixels: context.getImageData(0, 0, canvas.width, canvas.height), scale };
+    };
+  }
+
+  /** The scan ends with this content, shown over the page. */
+  function finish(content: Content) {
+    stop();
+    setContent(content);
+  }
+
+  /** Reads the newest camera frame, one at a time, until a code is read or the scan ends. */
+  async function scan(mine: number) {
+    const capture = camera();
     const began = performance.now();
     let frames = 0;
     let marked = 0;
     while (mine === session.current) {
-      const source = video.current!;
-      if (!source.videoWidth) {
+      const shot = capture();
+      if (!shot) {
         await pause(100);
         continue;
       }
-      canvas.width = source.videoWidth;
-      canvas.height = source.videoHeight;
-      context.drawImage(source, 0, 0);
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-      const { width, height } = canvas;
+      const { width, height } = shot.pixels;
       const full = marked % FULL_EVERY === FULL_EVERY - 1;
-      job.current = scanFrame(pixels, full ? undefined : QUICK_SIZES);
+      job.current = scanFrame(shot.pixels, full ? undefined : QUICK_SIZES);
       const frame = await job.current.result;
       if (mine !== session.current) return;
       frames++;
@@ -102,12 +174,85 @@ export default function Scan() {
         console.info(`Scan ${frame.content ? `read ${frame.content.data.length} bytes` : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
       }
       if (frame.content) {
-        stop();
-        setContent(frame.content);
-        return;
+        const image = detecting.current ? previewable(frame.content.data) : undefined;
+        if (!image) return finish(frame.content);
+        // Returns when the user turns detection off: then scanning goes on as before.
+        await follow(mine, { content: frame.content, image });
+        if (mine !== session.current) return;
+        setPreview(undefined);
       }
       await pause(0);
     }
+  }
+
+  /**
+   * Keeps an image on its code: one loop follows the markers, another reads the code again
+   * every so often, since a screen can change the code without moving it.
+   */
+  async function follow(mine: number, first: Preview) {
+    setPreview(first);
+    let shown = first.content;
+    let ended = false;
+    let readNow = false;
+    const going = () => !ended && mine === session.current && detecting.current;
+
+    async function followMarkers() {
+      const capture = camera(TRACK_SIDE);
+      let seen = performance.now();
+      let lost = false;
+      while (going()) {
+        const shot = capture();
+        if (!shot) {
+          await pause(100);
+          continue;
+        }
+        const { width, height } = shot.pixels;
+        const job = trackMarkers(shot.pixels);
+        following.current = job;
+        const corners = await job.result;
+        if (!going()) return;
+        if (corners) {
+          // Back again: it may be a different code.
+          if (lost) readNow = true;
+          lost = false;
+          seen = performance.now();
+          setFound({ corners, width, height });
+        } else if (performance.now() - seen > LOST_MS) {
+          lost = true;
+          setFound(undefined);
+        }
+        await pause(30);
+      }
+    }
+
+    async function readAgain() {
+      const capture = camera();
+      let last = performance.now();
+      let tries = 0;
+      while (going()) {
+        const shot = readNow || performance.now() - last >= REREAD_MS ? capture() : undefined;
+        if (!shot) {
+          await pause(100);
+          continue;
+        }
+        readNow = false;
+        const full = ++tries % FULL_EVERY === 0;
+        job.current = scanFrame(shot.pixels, full ? undefined : QUICK_SIZES);
+        const { content } = await job.current.result;
+        last = performance.now();
+        if (!going()) return;
+        if (!content || same(content, shown)) continue;
+        const image = previewable(content.data);
+        if (!image) {
+          ended = true;
+          return finish(content);
+        }
+        shown = content;
+        setPreview({ content, image });
+      }
+    }
+
+    await Promise.all([followMarkers(), readAgain()]);
   }
 
   /** Hides the browser's own bars. Not every browser can: the scanner then fills the window. */
@@ -123,7 +268,10 @@ export default function Scan() {
 
   async function start() {
     release();
+    // A download in an earlier scan says nothing about this one.
+    downloaded.current = -DOWNLOAD_GRACE_MS;
     setFound(undefined);
+    setPreview(undefined);
     setError(undefined);
     setContent(undefined);
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -185,7 +333,7 @@ export default function Scan() {
     };
     // Android's back action leaves full screen first: that closes the scanner too.
     const onFullscreen = () => {
-      if (!document.fullscreenElement) stop();
+      if (!document.fullscreenElement && performance.now() - downloaded.current > DOWNLOAD_GRACE_MS) stop();
     };
     document.addEventListener("fullscreenchange", onFullscreen);
     window.addEventListener("popstate", onBack);
@@ -223,7 +371,7 @@ export default function Scan() {
         </p>
       )}
       <div className="scanner" hidden={!active}>
-        <div className="viewfinder">
+        <div className={preview ? "viewfinder following" : "viewfinder"}>
           <video
             ref={video}
             className="preview"
@@ -235,14 +383,40 @@ export default function Scan() {
             }}
             aria-label="Camera picture"
           />
-          {found ? <Markers {...found} /> : <div className="aim" aria-hidden="true" />}
-          <div className="scan-line" aria-hidden="true" />
+          {preview && found && <ImageOverlay data={preview.content.data} type={preview.image.type} found={found} />}
+          {found ? <Markers {...found} /> : !preview && <div className="aim" aria-hidden="true" />}
+          {!preview && <div className="scan-line" aria-hidden="true" />}
         </div>
         <div className="scanner-bar">
-          <div aria-live="polite">
-            {waiting && <p id="camera-waiting">Waiting for the camera…</p>}
-            {size && <p id="scan-status">{found ? "Markers found, reading…" : "Looking for a code…"}</p>}
-            {size && <p id="camera-size">Camera: {size}</p>}
+          <div className="scanner-info">
+            <div aria-live="polite">
+              {waiting && <p id="camera-waiting">Waiting for the camera…</p>}
+              {size && (
+                <p id="scan-status">
+                  {preview
+                    ? found ? "Image found." : "Looking for the code…"
+                    : found ? "Markers found, reading…" : "Looking for a code…"}
+                </p>
+              )}
+              {size && !preview && <p id="camera-size">Camera: {size}</p>}
+            </div>
+            {/* Below the picture, so that it stays when the code drifts out of view. */}
+            {preview && (
+              <div className="found-image">
+                <p id="found-image">
+                  <strong>{preview.content.name ?? "Image"}</strong> · {preview.content.data.length.toLocaleString("en-US")} bytes
+                </p>
+                <Download
+                  data={preview.content.data}
+                  name={preview.content.name ?? unnamed(preview.image)}
+                  onClick={() => (downloaded.current = performance.now())}
+                />
+              </div>
+            )}
+            <label className="detect">
+              <input type="checkbox" checked={detect} onChange={(e) => choose(e.target.checked)} />
+              Detect images
+            </label>
           </div>
           <button ref={closer} className="stop" onClick={stop} aria-label="Stop">
             <svg viewBox="0 0 24 24" aria-hidden="true">

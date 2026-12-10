@@ -33,7 +33,15 @@ a { color: var(--accent); }
 .hidden-text, legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Frame */
-header, main, footer { max-width: 40rem; margin: 0 auto; }
+header, main, footer { max-width: var(--frame, 40rem); margin: 0 auto; }
+/* Room for an uploaded image and its result side by side (see .upload-body). On every page,
+   so that nothing changes width when moving between them. */
+@media (min-width: 60rem) {
+  body { --frame: 64rem; }
+}
+/* Nor moves sideways when a page is tall enough to need a scrollbar. Not while something fills
+   the screen: the strip kept for the scrollbar would show beside it. */
+html:not(:has(.scanner:not([hidden]), dialog[open])) { scrollbar-gutter: stable; }
 header { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 0; }
 header > fieldset { margin-left: auto; }
 .brand { display: flex; align-items: center; gap: 0.5rem; color: inherit; font-weight: 800; font-size: 1.25rem; text-decoration: none; }
@@ -106,7 +114,7 @@ button:hover:enabled, .button:hover { filter: brightness(1.08); }
 button:active:enabled, .button:active { transform: scale(0.97); }
 button:disabled { opacity: 0.5; cursor: default; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.big { width: 100%; min-height: 3.5rem; font-size: 1.1rem; }
+.big { display: block; width: 100%; max-width: 36rem; min-height: 3.5rem; margin: 0 auto; font-size: 1.1rem; }
 input[type="file"] { width: 100%; padding: 1rem; border: 2px dashed var(--line); border-radius: 0.75rem; }
 ::file-selector-button { margin-right: 0.75rem; }
 textarea {
@@ -134,6 +142,8 @@ textarea {
 .picker label { justify-content: center; width: 100%; margin: 0; border: 2px dashed var(--line); }
 .picker input:focus-visible + label { outline: 3px solid var(--accent); outline-offset: 2px; }
 #chosen { overflow-wrap: anywhere; }
+/* A received picture: also large enough to see when it is a few dozen pixels. */
+.received { display: block; width: min(100%, 20rem); height: auto; max-height: 50vh; object-fit: contain; margin: 0 0 0.75rem; }
 .warning { padding: 0.75rem; border: 1px solid var(--yellow); border-radius: 0.75rem; }
 figure { margin: 1rem 0 0; }
 figure > .code { max-width: 28rem; margin: 0 auto; }
@@ -152,7 +162,17 @@ body:has(dialog[open]) { overflow: hidden; }
 .code-full .code { width: min(100%, 100dvh - 5rem); padding: 0; border-radius: 0; }
 .code-full button { background: #fff; color: #14151c; border-color: #c8c9d6; }
 
+/* An uploaded image, whole, with what was read from it. */
+.upload-body > div { min-width: 0; margin-top: 1rem; }
+.upload-body textarea { display: block; }
+.fitted { display: block; max-width: 100%; max-height: 75vh; margin: 0.75rem auto 0; border-radius: 0.5rem; }
+.fitted.marking { cursor: crosshair; }
+@media (min-width: 60rem) {
+  .upload-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
+}
+
 /* Scanner: a panel, or the whole screen on phones. */
+.scanner { max-width: 36rem; margin: 0 auto; }
 .scanner[hidden] { display: none; }
 .viewfinder { position: relative; overflow: hidden; border-radius: 0.75rem; background: #000; min-height: 12rem; }
 .preview { display: block; width: 100%; height: auto; max-height: 70vh; object-fit: cover; }
@@ -185,14 +205,23 @@ body:has(dialog[open]) { overflow: hidden; }
   background: linear-gradient(90deg, transparent, var(--cyan), var(--magenta), var(--yellow), transparent);
   animation: sweep 2.4s ease-in-out infinite alternate;
 }
-.scanner-bar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 0.5rem; }
+.scanner-bar { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-top: 0.5rem; }
 .scanner-bar p { margin: 0; }
 #camera-size { color: var(--muted); font-size: 0.8rem; }
 .stop { display: inline-flex; align-items: center; gap: 0.4rem; }
+.scanner-info { flex: 1; min-width: 0; }
+.detect { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin: 0; font-weight: 600; cursor: pointer; }
+.detect input { width: 1.25rem; height: 1.25rem; accent-color: var(--accent); }
+.found-image { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; overflow-wrap: anywhere; }
+/* Warped onto the code by a transform, from the top left corner of the view. */
+.over-code { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; }
+.over-code img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* While following a code the brackets move with the picture, at once. */
+.following .marker { transition: none; }
 
 /* The same query as FULL_SCREEN in Scan.tsx. */
 @media (max-width: 40rem), (max-height: 30rem) and (pointer: coarse) {
-  .scanner { position: fixed; z-index: 10; inset: 0; background: #000; color: #fff; }
+  .scanner { position: fixed; z-index: 10; inset: 0; max-width: none; margin: 0; background: #000; color: #fff; }
   .scanner .viewfinder { position: absolute; inset: 0; border-radius: 0; }
   .scanner .preview { height: 100%; max-height: none; }
   .scanner-bar {

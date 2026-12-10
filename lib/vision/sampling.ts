@@ -16,6 +16,15 @@ export const UNIT_CORNERS: Corners = [
 
 /** The projective transform that takes each `from` point to its `to` point. */
 export function homography(from: Corners, to: Corners): Mapping {
+  const [a, b, c, d, e, f, g, h] = homographyCoefficients(from, to);
+  return ({ x, y }) => {
+    const w = g * x + h * y + 1;
+    return { x: (a * x + b * y + c) / w, y: (d * x + e * y + f) / w };
+  };
+}
+
+/** The eight numbers a to h of the mapping ((ax+by+c)/w, (dx+ey+f)/w), where w = gx+hy+1. */
+export function homographyCoefficients(from: Corners, to: Corners): number[] {
   const rows = from.flatMap(({ x, y }, i) => {
     const { x: X, y: Y } = to[i];
     return [
@@ -35,11 +44,7 @@ export function homography(from: Corners, to: Corners): Mapping {
       for (let c = col; c < 9; c++) rows[r][c] -= factor * rows[col][c];
     }
   }
-  const [a, b, c, d, e, f, g, h] = rows.map((row, i) => row[8] / row[i]);
-  return ({ x, y }) => {
-    const w = g * x + h * y + 1;
-    return { x: (a * x + b * y + c) / w, y: (d * x + e * y + f) / w };
-  };
+  return rows.map((row, i) => row[8] / row[i]);
 }
 
 /** Byte offset of the pixel under a point, clamped to the image. */

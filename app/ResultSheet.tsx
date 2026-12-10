@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Content } from "../lib/color-qr/payload";
+import { previewable } from "../lib/image";
 import Output, { asText } from "./Output";
 
 interface Props {
@@ -14,8 +15,8 @@ interface Props {
 export default function ResultSheet({ content, onScanAgain, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<boolean>();
-  // A file is downloaded; other text is copied.
-  const text = content.name === undefined ? asText(content.data) : undefined;
+  // Files and pictures are downloaded; other text is copied.
+  const text = content.name === undefined && !previewable(content.data) ? asText(content.data) : undefined;
 
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal();

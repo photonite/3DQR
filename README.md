@@ -36,13 +36,17 @@ A code carries either text or one file with its name. The content is compressed 
 
 Reading a file offers it as a download under its name, and shows it too if it is text. The app never opens or runs what a code contains. Characters that could make a name point into a folder or disguise its extension are removed.
 
+A PNG, JPEG, WebP or GIF picture, recognized by its bytes, is also shown (up to 4096 pixels wide or high; SVG stays text). Since so little fits in a code that a phone can scan, these are icons and thumbnails.
+
+With **Detect images** ticked in the scanner, a code holding a picture is not closed over by a result: the camera stays on, the picture is drawn over the code and follows it, and a button below downloads it.
+
 Codes of more than 89 squares per side get a warning on the Create page, as they may be hard to scan with a camera. Uploading the PNG still works.
 
 ## Reading a code from a photo
 
 1. Create a code and show it on a screen with "Full screen".
 2. Photograph it with all four black corner markers in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
-3. Upload the photo on the home page, under "Upload an image". The four markers are found and the code is read, whichever way up the photo is.
+3. Upload the photo on the home page, under "Upload an image". The four markers are found and the code is read, whichever way up the photo is. The photo is shown whole, with the result beside it on a wide screen.
 4. If the markers are not found or reading fails, click the center of each: top left, top right, bottom right, bottom left, as seen with the color strip at the top. "Start over" clears the marks.
 
 Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.

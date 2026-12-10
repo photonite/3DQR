@@ -1,12 +1,10 @@
-import Read from "./Read";
-import Scan from "./Scan";
+import Reading from "./Reading";
 
 export default function Home() {
   return (
     <>
       <h1>Read a code</h1>
-      <Scan />
-      <Read />
+      <Reading />
     </>
   );
 }

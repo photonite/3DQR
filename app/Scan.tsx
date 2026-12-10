@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Content } from "../lib/color-qr/payload";
+import type { KeyCache } from "../lib/color-qr/crypto";
+import { attempt, type Content, type Opened } from "../lib/color-qr/payload";
 import { previewable, type ImageInfo } from "../lib/image";
 import type { Corners } from "../lib/vision/sampling";
 import ImageOverlay from "./ImageOverlay";
@@ -50,8 +51,8 @@ interface Preview {
   image: ImageInfo;
 }
 
-const same = (a: Content, b: Content) =>
-  a.name === b.name && a.data.length === b.data.length && a.data.every((byte, i) => byte === b.data[i]);
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i]);
+const same = (a: Content, b: Content) => a.name === b.name && sameBytes(a.data, b.data);
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -63,7 +64,7 @@ function explain(e: unknown): string {
   return "The camera could not be started.";
 }
 
-export default function Scan() {
+export default function Scan({ password }: { password: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream>(undefined);
   /** Counts starts and stops, so that a camera that arrives too late is closed again. */
@@ -73,7 +74,12 @@ export default function Scan() {
   const [error, setError] = useState<string>();
   const [waiting, setWaiting] = useState(false);
   const [found, setFound] = useState<Found>();
-  const [content, setContent] = useState<Content>();
+  /** What the scan ended with. */
+  const [scanned, setScanned] = useState<Opened>();
+  /** The newest password, for the loops that outlive a render. */
+  const secret = useRef(password);
+  /** Keys derived during this scan, so that reading a code again costs nothing. */
+  const keys = useRef<KeyCache>(new Map());
   const job = useRef<Job<Frame>>(undefined);
   /** Whether the full-screen scanner added a history entry that is still there. */
   const entry = useRef(false);
@@ -104,8 +110,13 @@ export default function Scan() {
     } catch {}
   }, []);
 
+  useEffect(() => {
+    secret.current = password;
+  }, [password]);
+
   function release() {
     session.current++;
+    keys.current.clear();
     job.current?.cancel();
     following.current?.cancel();
     stream.current?.getTracks().forEach((track) => track.stop());
@@ -142,10 +153,10 @@ export default function Scan() {
     };
   }
 
-  /** The scan ends with this content, shown over the page. */
-  function finish(content: Content) {
+  /** The scan ends with this result, shown over the page. */
+  function finish(opened: Opened) {
     stop();
-    setContent(content);
+    setScanned(opened);
   }
 
   /** Reads the newest camera frame, one at a time, until a code is read or the scan ends. */
@@ -171,13 +182,17 @@ export default function Scan() {
       // Counts and sizes only, to judge how scanning does on a given phone.
       if (frame.content || frames % 20 === 0) {
         const seconds = ((performance.now() - began) / 1000).toFixed(1);
-        console.info(`Scan ${frame.content ? `read ${frame.content.data.length} bytes` : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
+        console.info(`Scan ${frame.content ? "read a code" : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
       }
       if (frame.content) {
-        const image = detecting.current ? previewable(frame.content.data) : undefined;
-        if (!image) return finish(frame.content);
+        const opened = await attempt(frame.content, secret.current, keys.current);
+        if (mine !== session.current) return;
+        if (!("content" in opened)) return finish(opened);
+        const image = detecting.current ? previewable(opened.content.data) : undefined;
+        if (!image) return finish(opened);
         // Returns when the user turns detection off: then scanning goes on as before.
-        await follow(mine, { content: frame.content, image });
+        const sealed = "locked" in frame.content ? frame.content.locked.stored : undefined;
+        await follow(mine, { content: opened.content, image }, sealed);
         if (mine !== session.current) return;
         setPreview(undefined);
       }
@@ -189,9 +204,11 @@ export default function Scan() {
    * Keeps an image on its code: one loop follows the markers, another reads the code again
    * every so often, since a screen can change the code without moving it.
    */
-  async function follow(mine: number, first: Preview) {
+  async function follow(mine: number, first: Preview, encrypted?: Uint8Array) {
     setPreview(first);
     let shown = first.content;
+    /** The shown code's stored bytes, when it is encrypted. */
+    let sealed = encrypted;
     let ended = false;
     let readNow = false;
     const going = () => !ended && mine === session.current && detecting.current;
@@ -238,15 +255,23 @@ export default function Scan() {
         readNow = false;
         const full = ++tries % FULL_EVERY === 0;
         job.current = scanFrame(shot.pixels, full ? undefined : QUICK_SIZES);
-        const { content } = await job.current.result;
+        const { content: read } = await job.current.result;
         last = performance.now();
         if (!going()) return;
-        if (!content || same(content, shown)) continue;
-        const image = previewable(content.data);
-        if (!image) {
+        if (!read) continue;
+        const stored = "locked" in read ? read.locked.stored : undefined;
+        // The same encrypted bytes: the same code, with nothing to decrypt.
+        if (stored && sealed && sameBytes(stored, sealed)) continue;
+        const opened = await attempt(read, secret.current, keys.current);
+        if (!going()) return;
+        const content = "content" in opened ? opened.content : undefined;
+        const image = content && previewable(content.data);
+        if (!content || !image) {
           ended = true;
-          return finish(content);
+          return finish(opened);
         }
+        sealed = stored;
+        if (same(content, shown)) continue;
         shown = content;
         setPreview({ content, image });
       }
@@ -273,7 +298,7 @@ export default function Scan() {
     setFound(undefined);
     setPreview(undefined);
     setError(undefined);
-    setContent(undefined);
+    setScanned(undefined);
     if (!navigator.mediaDevices?.getUserMedia) {
       setError(
         window.isSecureContext
@@ -426,12 +451,13 @@ export default function Scan() {
           </button>
         </div>
       </div>
-      {content && (
+      {scanned && (
         <ResultSheet
-          content={content}
-          onClose={() => setContent(undefined)}
+          read={scanned}
+          onUnlock={(content) => setScanned({ content })}
+          onClose={() => setScanned(undefined)}
           onScanAgain={() => {
-            setContent(undefined);
+            setScanned(undefined);
             start();
           }}
         />

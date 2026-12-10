@@ -24,7 +24,9 @@ export type ColorQRErrorCode =
   | "UNREADABLE"
   | "NOT_COLOR_QR"
   | "UNSUPPORTED_VERSION"
-  | "CORRUPTED";
+  | "CORRUPTED"
+  | "WRONG_PASSWORD"
+  | "INSECURE";
 
 export class ColorQRError extends Error {
   constructor(readonly code: ColorQRErrorCode, message: string) {

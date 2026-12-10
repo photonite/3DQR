@@ -7,7 +7,7 @@ import { homography, sampleChart, sampleRect, UNIT_CORNERS, type Corners, type M
 import { ColorQRError, LAYERS, unframe } from "./format";
 import { layerImage, readLayer } from "./layers";
 import { PALETTE_8 } from "./palette";
-import { unpack, type Content } from "./payload";
+import { unpack, type Outcome } from "./payload";
 
 const COLORS = PALETTE_8.length;
 /** Module counts of QR versions 1 to 40. */
@@ -95,7 +95,7 @@ export interface ReadOptions {
   sizes?: number;
 }
 
-export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Content> {
+export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Outcome> {
   const unreadable = () =>
     new ColorQRError(
       "UNREADABLE",

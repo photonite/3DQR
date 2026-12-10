@@ -1,3 +1,4 @@
+export * from "./crypto";
 export * from "./decode";
 export * from "./encode";
 export * from "./format";

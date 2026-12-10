@@ -3,7 +3,7 @@ import { MARGIN_PIXELS, UNIT_PIXELS, type Pixels } from "../vision/layout";
 import { ColorQRError, V1_LAYERS, unframe } from "./format";
 import { readLayer } from "./layers";
 import { nearestIndex } from "./palette";
-import { unpack, type Content } from "./payload";
+import { unpack, type Outcome } from "./payload";
 import { readFromCorners } from "./read";
 import type { Corners } from "../vision/sampling";
 
@@ -29,7 +29,7 @@ function exactCorners(image: Pixels): Corners | undefined {
 }
 
 /** Decodes a 16-color version 1 image by separating its colors into 4 layers. */
-async function decodeVersion1({ data, width, height }: Pixels): Promise<Content> {
+async function decodeVersion1({ data, width, height }: Pixels): Promise<Outcome> {
   const layers = Array.from({ length: V1_LAYERS }, () => ({
     data: new Uint8ClampedArray(data.length).fill(255),
     width,
@@ -53,7 +53,7 @@ async function decodeVersion1({ data, width, height }: Pixels): Promise<Content>
 }
 
 /** Decodes an image as it was generated, in any format version. */
-export async function decode(image: Pixels): Promise<Content> {
+export async function decode(image: Pixels): Promise<Outcome> {
   const corners = exactCorners(image);
   if (corners) {
     try {

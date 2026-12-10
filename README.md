@@ -42,6 +42,14 @@ With **Detect images** ticked in the scanner, a code holding a picture is not cl
 
 Codes of more than 89 squares per side get a warning on the Create page, as they may be hard to scan with a camera. Uploading the PNG still works.
 
+## Passwords
+
+Tick **Protect with a password** on the Create page to encrypt the content and any file name. The page rates the password, taking account of common words and patterns, and warns about a weak one without refusing it. Anyone with the image of a code can keep guessing its password for as long as they like, so a long, unusual one matters. There is no way to recover a lost password.
+
+To read such a code, tick **Enter a password** on the Read page before scanning or uploading. Without the right password the result only says that the code is encrypted, with a field to unlock it there, so a code does not have to be scanned again. With the password entered first, a protected picture is also previewed over its code. The password is never stored or sent, and is gone when the page is reloaded.
+
+Encryption is AES-256-GCM with a key derived by PBKDF2-SHA-256 (600,000 rounds), from the browser's own cryptography, and takes 44 bytes of a code. It does not hide that a code is encrypted, how large its content is or whether it is a file. Passwords need HTTPS or the same machine (`localhost`).
+
 ## Reading a code from a photo
 
 1. Create a code and show it on a screen with "Full screen".

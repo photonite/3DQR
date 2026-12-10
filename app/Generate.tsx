@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { ENCRYPTION_OVERHEAD } from "../lib/color-qr/crypto";
 import { encode } from "../lib/color-qr/encode";
 import { ColorQRError, DEFAULT_LEVEL, LEVELS, maxDataSize, type Level } from "../lib/color-qr/format";
 import { MAX_CONTENT_SIZE, pack, type Content, type Packed } from "../lib/color-qr/payload";
+import PasswordField from "./PasswordField";
+import Strength from "./Strength";
 
 /** The largest code that a phone has been seen to scan. */
 const SCANNABLE_MODULES = 89;
@@ -29,6 +32,10 @@ export default function Generate() {
   const [measured, setMeasured] = useState<{ of: string | Content; packed: Packed }>();
   const [code, setCode] = useState<{ url: string; modules: number }>();
   const [error, setError] = useState<string>();
+  const [protect, setProtect] = useState(false);
+  const [password, setPassword] = useState("");
+  const [insecure, setInsecure] = useState(false);
+  const [busy, setBusy] = useState(false);
   const full = useRef<HTMLDialogElement>(null);
   /** Counts changes of the input, so that work for earlier input is dropped. */
   const latest = useRef(0);
@@ -40,6 +47,7 @@ export default function Generate() {
   const input = source === "text" ? text : file;
   // Never the size of an earlier input.
   const packed = measured && measured.of === input ? measured.packed : undefined;
+  const stored = packed && packed.stored.length + (protect ? ENCRYPTION_OVERHEAD : 0);
 
   const content = (): Content | undefined =>
     source === "text" ? { data: new TextEncoder().encode(text) } : file;
@@ -57,6 +65,8 @@ export default function Generate() {
       stale = true;
     };
   }, [source, text, file]);
+
+  useEffect(() => setInsecure(!window.isSecureContext), []);
 
   useEffect(() => () => void (code && URL.revokeObjectURL(code.url)), [code]);
 
@@ -95,12 +105,19 @@ export default function Generate() {
       setError("Choose a file first.");
       return;
     }
+    if (protect && !password) {
+      setError("Enter a password, or untick “Protect with a password”.");
+      return;
+    }
+    setBusy(true);
     try {
-      const image = encode(await pack(current), level);
+      const image = encode(await pack(current, protect ? password : undefined), level);
       const blob = await toPNG(image);
       if (mine === latest.current) setCode({ url: URL.createObjectURL(blob), modules: image.modules });
     } catch (e) {
       if (mine === latest.current) setError(e instanceof ColorQRError ? e.message : "Could not generate the code.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -141,6 +158,20 @@ export default function Generate() {
           )}
         </>
       )}
+      <div className="protect">
+        <label className="check">
+          <input type="checkbox" checked={protect} onChange={(e) => (setProtect(e.target.checked), clear())} />
+          Protect with a password
+        </label>
+        {protect && (
+          <>
+            <PasswordField id="password" label="Password" value={password} onChange={(v) => (setPassword(v), clear())} />
+            <Strength password={password} />
+            <p className="note">A lost password cannot be recovered, and neither can the content.</p>
+            {insecure && <p className="warning">Passwords need a secure address: open this page over HTTPS.</p>}
+          </>
+        )}
+      </div>
       <div className="row">
         <label>
           Error correction{" "}
@@ -151,13 +182,13 @@ export default function Generate() {
           </select>
         </label>
         {/* The limit applies to what is stored, which compression can make smaller than the content. */}
-        <span id="count" className={packed && packed.stored.length > max ? "error" : undefined}>
-          {packed && packed.stored.length !== size
-            ? `${number(size)} bytes, stored in ${number(packed.stored.length)} / ${number(max)} bytes`
+        <span id="count" className={stored !== undefined && stored > max ? "error" : undefined}>
+          {stored !== undefined && stored !== size
+            ? `${number(size)} bytes, stored in ${number(stored)} / ${number(max)} bytes`
             : `${number(size)} / ${number(max)} bytes`}
         </span>
-        <button className="primary" onClick={generate}>
-          Generate
+        <button className="primary" onClick={generate} disabled={busy}>
+          {busy ? "Generating…" : "Generate"}
         </button>
       </div>
       {error && (

@@ -1,28 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Content } from "../lib/color-qr/payload";
+import type { Content, Opened } from "../lib/color-qr/payload";
 import { previewable } from "../lib/image";
 import Output, { asText } from "./Output";
+import Unlock from "./Unlock";
 
 interface Props {
-  content: Content;
+  read: Opened;
+  onUnlock: (content: Content) => void;
   onScanAgain: () => void;
   onClose: () => void;
 }
 
 /** What was scanned, over the page: a sheet from the bottom on phones. */
-export default function ResultSheet({ content, onScanAgain, onClose }: Props) {
+export default function ResultSheet({ read, onUnlock, onScanAgain, onClose }: Props) {
+  const content = "content" in read ? read.content : undefined;
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<boolean>();
   // Files and pictures are downloaded; other text is copied.
-  const text = content.name === undefined && !previewable(content.data) ? asText(content.data) : undefined;
+  const text =
+    content && content.name === undefined && !previewable(content.data) ? asText(content.data) : undefined;
 
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal();
-    // The first action, not the text above it.
-    dialog.current!.querySelector<HTMLElement>("a[download], button")!.focus();
-  }, []);
+    // The password if one is needed; otherwise the first action, not the text above it.
+    dialog.current!.querySelector<HTMLElement>(content ? "a[download], button:not([aria-pressed])" : "input")!.focus();
+  }, [!content]);
 
   async function copy(text: string) {
     try {
@@ -36,7 +40,11 @@ export default function ResultSheet({ content, onScanAgain, onClose }: Props) {
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby="sheet-title" onClose={onClose}>
       <h2 id="sheet-title">Scanned</h2>
-      <Output id="scan-output" content={content} />
+      {content ? (
+        <Output id="scan-output" content={content} />
+      ) : (
+        "locked" in read && <Unlock id="scan-output" locked={read.locked} error={read.error} onUnlock={onUnlock} />
+      )}
       <p id="copied" role="status">
         {copied === true && "Copied to the clipboard."}
         {copied === false && "Could not copy. Select the text instead."}

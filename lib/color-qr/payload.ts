@@ -1,5 +1,7 @@
-// What a code carries: bytes, or a file with its name, compressed when that helps.
+// What a code carries: bytes, or a file with its name, compressed when that helps
+// and encrypted when a password is given.
 
+import { decrypt, encrypt, type KeyCache } from "./crypto";
 import { ColorQRError } from "./format";
 
 /** Content before compression, in a code to be made or just read. */
@@ -8,12 +10,22 @@ export const MAX_NAME_SIZE = 255;
 
 export const FLAG_COMPRESSED = 1;
 export const FLAG_FILE = 2;
+export const FLAG_ENCRYPTED = 4;
 
 export interface Content {
   data: Uint8Array;
   /** Present when the content is a file. */
   name?: string;
 }
+
+/** The content of an encrypted code, as it is stored. */
+export interface Locked {
+  flags: number;
+  stored: Uint8Array;
+}
+
+/** What reading a code gives: its content, or what a password is needed for. */
+export type Outcome = Content | { locked: Locked };
 
 /** Content as it is stored in a code. */
 export interface Packed {
@@ -68,7 +80,7 @@ async function through(
   return out;
 }
 
-export async function pack({ data, name }: Content): Promise<Packed> {
+export async function pack({ data, name }: Content, password?: string): Promise<Packed> {
   if (data.length === 0) throw new ColorQRError("EMPTY", "There is no data to encode.");
   if (data.length > MAX_CONTENT_SIZE) {
     throw new ColorQRError(
@@ -87,14 +99,50 @@ export async function pack({ data, name }: Content): Promise<Packed> {
     flags |= FLAG_FILE;
   }
   const compressed = await through(body, new CompressionStream("deflate-raw"));
-  if (compressed.length < body.length) return { flags: flags | FLAG_COMPRESSED, stored: compressed, size: data.length };
+  if (compressed.length < body.length) {
+    flags |= FLAG_COMPRESSED;
+    body = compressed;
+  }
+  if (password) {
+    flags |= FLAG_ENCRYPTED;
+    body = await encrypt(body, flags, password);
+  }
   return { flags, stored: body, size: data.length };
 }
 
-export async function unpack({ flags, stored }: Pick<Packed, "flags" | "stored">): Promise<Content> {
-  if (flags & ~(FLAG_COMPRESSED | FLAG_FILE)) {
+export async function unpack({ flags, stored }: Locked): Promise<Outcome> {
+  if (flags & ~(FLAG_COMPRESSED | FLAG_FILE | FLAG_ENCRYPTED)) {
     throw new ColorQRError("UNSUPPORTED_VERSION", "This code uses an option that this app does not know.");
   }
+  return flags & FLAG_ENCRYPTED ? { locked: { flags, stored } } : open({ flags, stored });
+}
+
+/** The content of an encrypted code. */
+export async function unlock({ flags, stored }: Locked, password: string, keys?: KeyCache): Promise<Content> {
+  const plain = await decrypt(stored, flags, password, keys);
+  return open({ flags: flags & ~FLAG_ENCRYPTED, stored: plain });
+}
+
+/** A read code as far as it could be opened, and why no further. */
+export type Opened = { content: Content } | { locked: Locked; error?: string };
+
+/** What was read, unlocked if there is a password that does it; otherwise why not. */
+export async function attempt(
+  read: Outcome,
+  password: string,
+  keys?: KeyCache,
+): Promise<Opened> {
+  if (!("locked" in read)) return { content: read };
+  if (!password) return read;
+  try {
+    return { content: await unlock(read.locked, password, keys) };
+  } catch (e) {
+    if (!(e instanceof ColorQRError)) throw e;
+    return { locked: read.locked, error: e.message };
+  }
+}
+
+async function open({ flags, stored }: Locked): Promise<Content> {
   const damaged = () => new ColorQRError("CORRUPTED", "The content is damaged and cannot be unpacked.");
   let body = stored;
   if (flags & FLAG_COMPRESSED) {

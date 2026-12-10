@@ -4,12 +4,12 @@ import { PNG } from "pngjs";
 import { describe, expect, test } from "vitest";
 import { decode, encode, frame, LEVELS, maxDataSize, MAX_CONTENT_SIZE, pack, renderFrame, unpack } from "../lib/color-qr";
 import { detectMarkers, readFromCorners } from "../lib/color-qr";
-import { randomBytes, throughPNG } from "./helpers";
+import { plain, randomBytes, throughPNG } from "./helpers";
 import { photograph } from "./photo";
 
 const make = async (data: Uint8Array, level?: (typeof LEVELS)[number], name?: string) => encode(await pack({ data, name }), level);
 const roundTrip = async (data: Uint8Array, level?: (typeof LEVELS)[number]) =>
-  (await decode(throughPNG(await make(data, level)))).data;
+  plain(await decode(throughPNG(await make(data, level)))).data;
 const fixture = (name: string) => {
   const png = PNG.sync.read(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
   return { data: new Uint8ClampedArray(png.data), width: png.width, height: png.height };
@@ -75,11 +75,11 @@ describe("content", () => {
     ["..", "file"],
     [".hidden", "hidden"],
   ])("unsafe name %j", async (name, clean) => {
-    expect((await unpack(await pack({ data: randomBytes(9), name }))).name).toBe(clean);
+    expect(plain(await unpack(await pack({ data: randomBytes(9), name }))).name).toBe(clean);
   });
 
   test("a long name is shortened and keeps its extension", async () => {
-    const { name } = await unpack(await pack({ data: randomBytes(9), name: `${"写".repeat(200)}.pdf` }));
+    const { name = "" } = plain(await unpack(await pack({ data: randomBytes(9), name: `${"写".repeat(200)}.pdf` })));
     expect(new TextEncoder().encode(name).length).toBeLessThanOrEqual(255);
     expect(name).toMatch(/^写+\.pdf$/);
   });
@@ -87,7 +87,7 @@ describe("content", () => {
   test("a name from a code is cleaned too", async () => {
     const name = new TextEncoder().encode("../x");
     const stored = new Uint8Array([name.length, ...name, 1, 2]);
-    expect((await unpack({ flags: 2, stored })).name).toBe("x");
+    expect(plain(await unpack({ flags: 2, stored })).name).toBe("x");
   });
 
   test("more than the content limit is refused", async () => {
@@ -151,7 +151,7 @@ describe("invalid images", () => {
   });
 
   test("unknown content option", async () => {
-    const image = renderFrame(frame({ flags: 4, stored: randomBytes(100) }, "M"), "M");
+    const image = renderFrame(frame({ flags: 8, stored: randomBytes(100) }, "M"), "M");
     await expect(decode(image)).rejects.toMatchObject({ code: "UNSUPPORTED_VERSION" });
   });
 });

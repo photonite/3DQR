@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ColorQRError } from "../lib/color-qr/format";
-import type { Content } from "../lib/color-qr/payload";
+import { attempt, type Opened, type Outcome } from "../lib/color-qr/payload";
 import type { Point } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 import { CornerPicker, loadPhoto, PhotoView, type Photo } from "./photo";
 import Output from "./Output";
+import Unlock from "./Unlock";
 import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
 
 /** The file's exact colors: no color management, no alpha premultiplying. */
@@ -21,11 +22,11 @@ async function exactPixels(file: File) {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-type Result = { content: Content } | { error: string } | { busy: true };
+type Result = Opened | { failed: string } | { busy: true };
 
 const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could not read this image.");
 
-export default function Read() {
+export default function Read({ password }: { password: string }) {
   const [result, setResult] = useState<Result>();
   /** The chosen image. */
   const [photo, setPhoto] = useState<Photo>();
@@ -36,6 +37,11 @@ export default function Read() {
   const latest = useRef(0);
   /** The reading started for the chosen file, so that choosing another one abandons it. */
   const job = useRef<Job<unknown>>(undefined);
+  /** The newest password, for readings already under way. */
+  const secret = useRef(password);
+  useEffect(() => {
+    secret.current = password;
+  }, [password]);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -53,7 +59,7 @@ export default function Read() {
     try {
       loaded = await loadPhoto(file);
     } catch (e) {
-      if (request === latest.current) setResult({ error: (e as Error).message });
+      if (request === latest.current) setResult({ failed: (e as Error).message });
       return;
     }
     if (request !== latest.current) return;
@@ -63,8 +69,8 @@ export default function Read() {
       if (request !== latest.current) return;
       const decoding = decodeImage(exact);
       job.current = decoding;
-      const content = await decoding.result;
-      if (request === latest.current) setResult({ content });
+      const opened = await attempt(await decoding.result, secret.current);
+      if (request === latest.current) setResult(opened);
     } catch (e) {
       if (request !== latest.current) return;
       const finding = findMarkers(loaded.pixels);
@@ -97,12 +103,13 @@ export default function Read() {
     let stale = false;
     const reading = readMarked(photo.pixels, corners as unknown as Corners);
     reading.result.then(
-      (content) => {
-        if (!stale) setResult({ content });
+      async (read: Outcome) => {
+        const opened = await attempt(read, secret.current);
+        if (!stale) setResult(opened);
       },
       (e) => {
         if (stale) return;
-        setResult({ error: message(e) });
+        setResult({ failed: message(e) });
         // After a failure the corners can be marked again straight away.
         setCorners([]);
       },
@@ -116,10 +123,13 @@ export default function Read() {
   const outcome = (
     <>
       {result && "busy" in result && <p id="busy">Reading…</p>}
-      {result && "error" in result && (
+      {result && "failed" in result && (
         <p role="alert" className="error">
-          {result.error}
+          {result.failed}
         </p>
+      )}
+      {result && "locked" in result && (
+        <Unlock id="output" locked={result.locked} error={result.error} onUnlock={(content) => setResult({ content })} />
       )}
       {result && "content" in result && <Output id="output" content={result.content} />}
     </>

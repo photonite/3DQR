@@ -1,7 +1,7 @@
 // The page's side of the background reader.
 
 import { ColorQRError, type ColorQRErrorCode } from "../lib/color-qr/format";
-import type { Content } from "../lib/color-qr/payload";
+import type { Outcome } from "../lib/color-qr/payload";
 import type { Pixels } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 
@@ -14,7 +14,7 @@ export type Task =
 /** What one camera frame showed. */
 export interface Frame {
   corners?: Corners;
-  content?: Content;
+  content?: Outcome;
 }
 
 export interface Request {
@@ -80,9 +80,9 @@ function createReader() {
 const run = createReader();
 const track = createReader();
 
-export const decodeImage = (image: Pixels) => run<Content>({ name: "decode", image });
+export const decodeImage = (image: Pixels) => run<Outcome>({ name: "decode", image });
 export const findMarkers = (image: Pixels) => run<Corners | undefined>({ name: "detect", image });
 export const scanFrame = (image: Pixels, sizes?: number) => run<Frame>({ name: "scan", image, sizes }, [image.data.buffer]);
-export const readMarked = (image: Pixels, corners: Corners) => run<Content>({ name: "read", image, corners });
+export const readMarked = (image: Pixels, corners: Corners) => run<Outcome>({ name: "read", image, corners });
 /** Only finds the markers, while the other reader may be busy reading. */
 export const trackMarkers = (image: Pixels) => track<Corners | undefined>({ name: "detect", image }, [image.data.buffer]);

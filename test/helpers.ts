@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PNG } from "pngjs";
 import { prepareZXingModule } from "zxing-wasm/reader";
-import type { RGBAImage } from "../lib/color-qr";
+import type { Content, Outcome, RGBAImage } from "../lib/color-qr";
 
 // Load the decoder from disk, so tests never fetch it from a CDN.
 const wasm = readFileSync(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"));
@@ -25,4 +25,10 @@ export function randomBytes(length: number, seed = 1): Uint8Array {
     x ^= x << 5;
     return x & 0xff;
   });
+}
+
+/** The content of a code that is not encrypted. */
+export function plain(outcome: Outcome): Content {
+  if ("locked" in outcome) throw new Error("The code is encrypted.");
+  return outcome;
 }

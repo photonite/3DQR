@@ -13,7 +13,7 @@ async function scan(image: Pixels, sizes?: number): Promise<Frame> {
   const corners = detectMarkers(image);
   if (!corners) return {};
   try {
-    return { corners, data: await readFromCorners(image, corners, { sizes }) };
+    return { corners, content: await readFromCorners(image, corners, { sizes }) };
   } catch (e) {
     if (!(e instanceof ColorQRError)) throw e;
     return { corners };

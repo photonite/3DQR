@@ -1,23 +1,75 @@
-// What was read: text, or the size of data that is not text.
+"use client";
 
-export type Content = { text: string } | { binarySize: number };
+import { useEffect, useState } from "react";
+import type { Content } from "../lib/color-qr/payload";
 
-export function toContent(data: Uint8Array): Content {
+/** How much of a file's text is shown. */
+const PREVIEW_LIMIT = 100_000;
+
+export function asText(data: Uint8Array): string | undefined {
   try {
-    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data) };
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data);
   } catch {
-    return { binarySize: data.length };
+    return undefined;
   }
 }
 
-export default function Output({ id, content }: { id: string; content: Content }) {
-  if ("binarySize" in content) {
-    return <p id={id}>The content is binary data, {content.binarySize.toLocaleString("en-US")} bytes.</p>;
+const bytes = (length: number) => `${length.toLocaleString("en-US")} bytes`;
+
+/**
+ * A link that saves the data. Typed as unknown binary data, so that the browser
+ * downloads it and never opens it: a code can carry anything.
+ */
+function Download({ data, name }: { data: Uint8Array; name: string }) {
+  const [url, setUrl] = useState<string>();
+
+  useEffect(() => {
+    const made = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }));
+    setUrl(made);
+    return () => URL.revokeObjectURL(made);
+  }, [data]);
+
+  return (
+    // Focusable from the start: the address arrives a moment after the link.
+    <a className="button primary" href={url} download={name} tabIndex={0}>
+      Download
+    </a>
+  );
+}
+
+/** What was read: text, or a file to save. */
+export default function Output({ id, content: { data, name } }: { id: string; content: Content }) {
+  const text = asText(data);
+  if (name === undefined) {
+    if (text !== undefined) {
+      return (
+        <>
+          <label htmlFor={id}>Decoded text</label>
+          <textarea id={id} rows={6} readOnly value={text} />
+        </>
+      );
+    }
+    return (
+      <div className="file">
+        <p id={id}>The content is binary data, {bytes(data.length)}.</p>
+        <Download data={data} name="color-qr.bin" />
+      </div>
+    );
   }
   return (
-    <>
-      <label htmlFor={id}>Decoded text</label>
-      <textarea id={id} rows={6} readOnly value={content.text} />
-    </>
+    <div className="file">
+      <p id={`${id}-file`}>
+        <strong>{name}</strong> · {bytes(data.length)}
+      </p>
+      <Download data={data} name={name} />
+      {text !== undefined && (
+        <>
+          <label htmlFor={id}>
+            File content{text.length > PREVIEW_LIMIT && " (the beginning; the download has all of it)"}
+          </label>
+          <textarea id={id} rows={6} readOnly value={text.slice(0, PREVIEW_LIMIT)} />
+        </>
+      )}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 // Payload framing, layer splitting and capacity.
-// Version 2 (written): 8 colors, 3 layers. Version 1 (still read): 16 colors, 4 layers.
+// Version 3 (written): 8 colors, 3 layers, content flags. Version 2 (still read): the same
+// without flags. Version 1 (still read): 16 colors, 4 layers.
 
 export type Level = "L" | "M" | "Q" | "H";
 export const LEVELS: readonly Level[] = ["L", "M", "Q", "H"];
@@ -8,8 +9,9 @@ export const DEFAULT_LEVEL: Level = "M";
 export const LAYERS = 3;
 export const V1_LAYERS = 4;
 const MAGIC = [0x43, 0x51]; // "CQ"
-const FORMAT_VERSION = 2;
-export const HEADER_SIZE = 9;
+const FORMAT_VERSION = 3;
+export const HEADER_SIZE = 10;
+const OLD_HEADER_SIZE = 9;
 
 /** Byte-mode capacity of a version 40 QR code. */
 const QR_CAPACITY: Record<Level, number> = { L: 2953, M: 2331, Q: 1663, H: 1273 };
@@ -43,23 +45,27 @@ export function crc32(data: Uint8Array): number {
   return (c ^ 0xffffffff) >>> 0;
 }
 
-/** Adds the header and zero-pads to a multiple of the layer count. */
-export function frame(data: Uint8Array, level: Level): Uint8Array {
-  if (data.length === 0) throw new ColorQRError("EMPTY", "There is no data to encode.");
+/**
+ * Adds the header to packed content and zero-pads to a multiple of the layer count.
+ * Header: "CQ", version, flags, stored length (2 bytes), CRC-32 of the stored bytes.
+ */
+export function frame({ flags, stored }: { flags: number; stored: Uint8Array }, level: Level): Uint8Array {
+  if (stored.length === 0) throw new ColorQRError("EMPTY", "There is no data to encode.");
   const max = maxDataSize(level);
-  if (data.length > max) {
+  if (stored.length > max) {
     throw new ColorQRError(
       "TOO_LARGE",
-      `Data is ${data.length} bytes; the maximum at level ${level} is ${max} bytes.`,
+      `The content takes ${stored.length} bytes; the maximum at level ${level} is ${max} bytes.`,
     );
   }
-  const out = new Uint8Array(Math.ceil((HEADER_SIZE + data.length) / LAYERS) * LAYERS);
+  const out = new Uint8Array(Math.ceil((HEADER_SIZE + stored.length) / LAYERS) * LAYERS);
   const view = new DataView(out.buffer);
   out.set(MAGIC, 0);
   view.setUint8(2, FORMAT_VERSION);
-  view.setUint16(3, data.length);
-  view.setUint32(5, crc32(data));
-  out.set(data, HEADER_SIZE);
+  view.setUint8(3, flags);
+  view.setUint16(4, stored.length);
+  view.setUint32(6, crc32(stored));
+  out.set(stored, HEADER_SIZE);
   return out;
 }
 
@@ -69,23 +75,28 @@ export function split(framed: Uint8Array): Uint8Array[] {
   return Array.from({ length: LAYERS }, (_, i) => framed.slice(i * size, (i + 1) * size));
 }
 
-export function unframe(parts: Uint8Array[]): Uint8Array {
+/** The stored bytes of a code and how they are packed. */
+export function unframe(parts: Uint8Array[]): { flags: number; stored: Uint8Array } {
   const size = parts[0].length;
   const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((offset, p) => (joined.set(p, offset), offset + p.length), 0);
 
   const notColor = () => new ColorQRError("NOT_COLOR_QR", "This is not a color QR code.");
-  if (parts.some((p) => p.length !== size) || joined.length < HEADER_SIZE) throw notColor();
+  if (parts.some((p) => p.length !== size) || joined.length < OLD_HEADER_SIZE) throw notColor();
   if (joined[0] !== MAGIC[0] || joined[1] !== MAGIC[1]) throw notColor();
-  // The number of layers says which version the header must name.
-  if (joined[2] !== (parts.length === V1_LAYERS ? 1 : FORMAT_VERSION)) {
-    throw new ColorQRError("UNSUPPORTED_VERSION", `Unsupported color QR format version ${joined[2]}.`);
+  // The number of layers says which versions the header may name.
+  const version = joined[2];
+  if (parts.length === V1_LAYERS ? version !== 1 : version !== 2 && version !== FORMAT_VERSION) {
+    throw new ColorQRError("UNSUPPORTED_VERSION", `Unsupported color QR format version ${version}.`);
   }
+  // Versions 1 and 2 have no flags byte.
+  const header = version === FORMAT_VERSION ? HEADER_SIZE : OLD_HEADER_SIZE;
+  const flags = version === FORMAT_VERSION ? joined[3] : 0;
   const view = new DataView(joined.buffer);
-  const length = view.getUint16(3);
-  const data = joined.slice(HEADER_SIZE, HEADER_SIZE + length);
-  if (length === 0 || data.length !== length || crc32(data) !== view.getUint32(5)) {
+  const length = view.getUint16(header - 6);
+  const stored = joined.slice(header, header + length);
+  if (length === 0 || stored.length !== length || crc32(stored) !== view.getUint32(header - 4)) {
     throw new ColorQRError("CORRUPTED", "The data is damaged: checksum or length does not match.");
   }
-  return data;
+  return { flags, stored };
 }

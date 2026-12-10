@@ -7,21 +7,23 @@ import { curved, photograph, TILTED, type Shot } from "./photo";
 
 /** Byte capacity of one QR layer at level M, by version. */
 const CAPACITY = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624, 666];
-const dataFor = (modules: number) => randomBytes(CAPACITY[(modules - 21) / 4] * 3 - 9, modules);
+const dataFor = (modules: number) => randomBytes(CAPACITY[(modules - 21) / 4] * 3 - 10, modules);
+// Random bytes do not compress, so they are stored as they are.
+const codeOf = (data: Uint8Array) => encode({ flags: 0, stored: data, size: data.length });
 /** Photo pixels per module of a tilted shot, roughly. */
 const modulePixels = (modules: number) => (1150 * GRID.side) / modules;
 const CAST: [number, number][] = [[0.55, 70], [0.5, 20], [0.45, 10]];
 
 async function read(modules: number, shot: Shot, clicked: Corners = shot.to ?? TILTED) {
   const data = dataFor(modules);
-  const image = encode(data);
+  const image = codeOf(data);
   const { image: photo } = photograph(image, shot);
   return { data, result: readFromCorners(photo, clicked) };
 }
 
 async function expectRead(modules: number, shot: Shot, clicked?: Corners) {
   const { data, result } = await read(modules, shot, clicked);
-  expect(await result).toEqual(data);
+  expect(await result).toEqual({ data });
 }
 
 describe("finds the code size", () => {
@@ -72,7 +74,7 @@ describe("photos", () => {
 describe("limited effort", () => {
   test.each([25, 57])("still reads a curved code of %i modules", async (modules) => {
     const data = dataFor(modules);
-    const { image: photo } = photograph(encode(data), { bend: curved(18), blur: 1, noise: 8 });
-    expect(await readFromCorners(photo, TILTED, { sizes: 2 })).toEqual(data);
+    const { image: photo } = photograph(codeOf(data), { bend: curved(18), blur: 1, noise: 8 });
+    expect(await readFromCorners(photo, TILTED, { sizes: 2 })).toEqual({ data });
   }, 30_000);
 });

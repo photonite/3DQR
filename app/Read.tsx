@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { ColorQRError } from "../lib/color-qr/format";
+import type { Content } from "../lib/color-qr/payload";
 import type { Point } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 import { CornerPicker, loadPhoto, type Photo } from "./photo";
-import Output, { toContent, type Content } from "./Output";
+import Output from "./Output";
 import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
 
 /** The file's exact colors: no color management, no alpha premultiplying. */
@@ -20,7 +21,7 @@ async function exactPixels(file: File) {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-type Result = Content | { error: string } | { busy: true };
+type Result = { content: Content } | { error: string } | { busy: true };
 
 const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could not read this image.");
 
@@ -57,8 +58,8 @@ export default function Read() {
       if (request !== latest.current) return;
       const decoding = decodeImage(exact);
       job.current = decoding;
-      const data = await decoding.result;
-      if (request === latest.current) setResult(toContent(data));
+      const content = await decoding.result;
+      if (request === latest.current) setResult({ content });
     } catch (e) {
       if (request !== latest.current) return;
       const finding = findMarkers(loaded.pixels);
@@ -91,8 +92,8 @@ export default function Read() {
     let stale = false;
     const reading = readMarked(photo.pixels, corners as unknown as Corners);
     reading.result.then(
-      (data) => {
-        if (!stale) setResult(toContent(data));
+      (content) => {
+        if (!stale) setResult({ content });
       },
       (e) => {
         if (stale) return;
@@ -124,7 +125,7 @@ export default function Read() {
           {result.error}
         </p>
       )}
-      {result && ("text" in result || "binarySize" in result) && <Output id="output" content={result} />}
+      {result && "content" in result && <Output id="output" content={result.content} />}
     </section>
   );
 }

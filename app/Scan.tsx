@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { Content } from "../lib/color-qr/payload";
 import type { Corners } from "../lib/vision/sampling";
-import { toContent, type Content } from "./Output";
 import ResultSheet from "./ResultSheet";
 import { scanFrame, type Frame, type Job } from "./reader";
 
@@ -97,13 +97,13 @@ export default function Scan() {
       if (frame.corners) marked++;
       setFound(frame.corners && { corners: frame.corners, width, height });
       // Counts and sizes only, to judge how scanning does on a given phone.
-      if (frame.data || frames % 20 === 0) {
+      if (frame.content || frames % 20 === 0) {
         const seconds = ((performance.now() - began) / 1000).toFixed(1);
-        console.info(`Scan ${frame.data ? `read ${frame.data.length} bytes` : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
+        console.info(`Scan ${frame.content ? `read ${frame.content.data.length} bytes` : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
       }
-      if (frame.data) {
+      if (frame.content) {
         stop();
-        setContent(toContent(frame.data));
+        setContent(frame.content);
         return;
       }
       await pause(0);

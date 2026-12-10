@@ -31,14 +31,16 @@ function expectCorners(found: Corners | undefined, expected: readonly Point[]) {
 }
 
 const data = (bytes: number) => randomBytes(bytes, bytes + 7);
-const shoot = (bytes: number, shot: Shot) => photograph(encode(data(bytes)), shot);
+// Random bytes do not compress, so they are stored as they are.
+const codeOf = (bytes: Uint8Array) => encode({ flags: 0, stored: bytes, size: bytes.length });
+const shoot = (bytes: number, shot: Shot) => photograph(codeOf(data(bytes)), shot);
 
 describe("finding the corner markers", () => {
   it("finds them in a tilted photo, and the data can be read from them", async () => {
     const { image, corners } = shoot(300, { bend: curved(18) });
     const found = detectMarkers(image);
     expect(found).toBeDefined();
-    expect(await readFromCorners(image, found!)).toEqual(data(300));
+    expect(await readFromCorners(image, found!)).toEqual({ data: data(300) });
     expectCorners(found, corners);
   });
 
@@ -112,6 +114,6 @@ describe("photos without a whole code", () => {
 
 function encodeModules(bytes: number): number | undefined {
   if (bytes > maxDataSize("M")) return undefined;
-  const per = Math.ceil((bytes + 9) / 3);
+  const per = Math.ceil((bytes + 10) / 3);
   return QRCode.create([{ data: new Uint8Array(per), mode: "byte" }], { errorCorrectionLevel: "M" }).modules.size;
 }

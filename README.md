@@ -1,6 +1,6 @@
 # 3DQR
 
-An experiment in storing more data in a QR code by using color. Each module carries 3 bits (8 colors) instead of 1.
+An experiment in storing more data in a QR code by using color. Each module carries 3 bits (8 colors) instead of 1, and the content is compressed.
 
 ## Setup
 
@@ -26,9 +26,17 @@ Encoding and decoding run in the browser. Nothing you enter or upload is sent an
 ## The app
 
 - **Read** (`/`, the home page): scan a code with the camera, or upload an image of one.
-- **Create** (`/generate`): turn text into a code, download it as a PNG, or show it full screen for another device to scan.
+- **Create** (`/generate`): turn text or a file into a code, download it as a PNG, or show it full screen for another device to scan.
 
 The two are in a bar at the bottom on phones and in the header on computers. The app follows the device's light or dark setting; the switch in the header can fix it to either, and the choice is remembered on that device. Codes are always shown on white.
+
+## Text, files and size
+
+A code carries either text or one file with its name. The content is compressed when that makes it smaller: prose and source code often shrink to less than half, while very short text, photos, zip archives and PDFs gain little or nothing. The limit applies to what is stored, so the Create page shows both sizes. Content over 10,000,000 bytes is refused.
+
+Reading a file offers it as a download under its name, and shows it too if it is text. The app never opens or runs what a code contains. Characters that could make a name point into a folder or disguise its extension are removed.
+
+Codes of more than 89 squares per side get a warning on the Create page, as they may be hard to scan with a camera. Uploading the PNG still works.
 
 ## Reading a code from a photo
 
@@ -53,7 +61,7 @@ On a phone the camera picture fills the screen, with the browser's bars hidden w
 
 While `dev:phone` runs, anyone on the network can open the app. The certificate is kept in `certificates/`, which git ignores. If the machine has several network addresses, set `PHONE_HOST` to the one to use.
 
-Each video frame is read on its own, so a code has to be readable in a single frame. On one Android phone, codes of up to 89 modules (about 1,600 bytes at error correction M) were read from a screen in 0.5 to 7 seconds.
+Each video frame is read on its own, so a code has to be readable in a single frame. On one Android phone, codes of up to 89 modules (about 1,600 bytes at error correction M) were read from a screen in 0.5 to 7 seconds. A code of 113 modules (about 2,700 bytes) was also read, though not easily.
 
 ## Color photo test
 
@@ -82,26 +90,26 @@ The report compares reading methods side by side:
 
 No method uses the chart's expected colors. "Damaged codewords" estimates how much damage the worst of the stacked QR codes would take, to compare with what error correction can recover. A black and white code of 57 squares holds 271 bytes; to beat that, 16 colors must work at 33 squares or more, and 8 colors at 41 or more.
 
-## Format (version 2)
+## Format (version 3)
 
 Three ordinary QR codes of the same version and error correction level are stacked. A module's value is `layer0 + 2*layer1 + 4*layer2` (dark = 1) and picks one of white, yellow, cyan, lime, magenta, red, blue or black ([lib/color-qr/palette.ts](lib/color-qr/palette.ts)). Where the layers agree, as in the finder patterns, the result is black and white. The image also carries a strip of the 8 colors, which the reader compares against, and four corner markers.
 
-The data is framed as `"CQ"`, format version (1 byte), length (2 bytes), CRC-32 (4 bytes), data. It is zero-padded to a multiple of 3 and split into three equal parts, one per layer.
+The data is framed as `"CQ"`, format version (1 byte), flags (1 byte: 1 = compressed with deflate, 2 = a file), length (2 bytes), CRC-32 (4 bytes), stored bytes. For a file, the content before compression is the name's length (1 byte), the name in UTF-8 and the file. The frame is zero-padded to a multiple of 3 and split into three equal parts, one per layer.
 
-| Error correction | Maximum data |
+| Error correction | Maximum stored |
 |---|---|
-| L | 8,850 bytes |
-| M (default) | 6,984 bytes |
-| Q | 4,980 bytes |
-| H | 3,810 bytes |
+| L | 8,849 bytes |
+| M (default) | 6,983 bytes |
+| Q | 4,979 bytes |
+| H | 3,809 bytes |
 
-PNG files in the earlier 16-color format (version 1) still open; photos of them cannot be read.
+Codes of version 2, the same without compression and files, still open and scan. PNG files in the earlier 16-color format (version 1) still open; photos of them cannot be read.
 
 ## Current limits
 
 - All four corner markers must be in the picture. Many dark squares around the code can keep them from being found.
 - Scanning with a phone needs the development server; the production server has no HTTPS.
 - Photo reading has been designed around a screen. Printed codes are untested.
-- The UI generates codes from text only. The codec in `lib/color-qr` accepts any bytes.
-- Data is neither compressed nor encrypted.
+- A code holds one file at most; there are no folders or multi-code sequences.
+- Data is not encrypted: anyone who can see a code can read it.
 - The format is not compatible with ordinary QR readers or other color barcode standards.

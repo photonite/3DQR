@@ -7,7 +7,7 @@ Recovers the data of an 8-color QR code from a photo of it, so that a code can b
 ## Requirements
 
 ### Requirement: Read from a photo
-Given a photo of a version 2 code and the positions of its four corner markers, the system SHALL return exactly the encoded bytes without being told the code's size or error correction level.
+Given a photo of a version 2 or 3 code and the positions of its four corner markers, the system SHALL return exactly the encoded content without being told the code's size or error correction level.
 
 #### Scenario: Straight photo
 - **WHEN** a photo shows the whole code with its markers and strip
@@ -37,7 +37,7 @@ The system MUST report an error, and MUST NOT return data, when a photo cannot b
 - **THEN** reading fails and no data is returned
 
 ### Requirement: Find the corner markers
-Given a photo of a version 2 code, the system SHALL find the centers of its four corner markers and tell which is which, without help from the user, whatever way up the photo is.
+Given a photo of a version 2 or 3 code, the system SHALL find the centers of its four corner markers and tell which is which, without help from the user, whatever way up the photo is.
 
 #### Scenario: Tilted photo
 - **WHEN** a code is photographed at an angle on a screen

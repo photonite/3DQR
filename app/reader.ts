@@ -1,6 +1,7 @@
 // The page's side of the background reader.
 
 import { ColorQRError, type ColorQRErrorCode } from "../lib/color-qr/format";
+import type { Content } from "../lib/color-qr/payload";
 import type { Pixels } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 
@@ -13,7 +14,7 @@ export type Task =
 /** What one camera frame showed. */
 export interface Frame {
   corners?: Corners;
-  data?: Uint8Array;
+  content?: Content;
 }
 
 export interface Request {
@@ -73,7 +74,7 @@ function run<T>(task: Task, transfer: Transferable[] = []): Job<T> {
   };
 }
 
-export const decodeImage = (image: Pixels) => run<Uint8Array>({ name: "decode", image });
+export const decodeImage = (image: Pixels) => run<Content>({ name: "decode", image });
 export const findMarkers = (image: Pixels) => run<Corners | undefined>({ name: "detect", image });
 export const scanFrame = (image: Pixels, sizes?: number) => run<Frame>({ name: "scan", image, sizes }, [image.data.buffer]);
-export const readMarked = (image: Pixels, corners: Corners) => run<Uint8Array>({ name: "read", image, corners });
+export const readMarked = (image: Pixels, corners: Corners) => run<Content>({ name: "read", image, corners });

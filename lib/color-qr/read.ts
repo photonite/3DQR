@@ -1,4 +1,4 @@
-// Reads a version 2 code from the positions of its four corner markers.
+// Reads a version 2 or 3 code from the positions of its four corner markers.
 
 import { gridOffsets, refineCorners, unitLength } from "../vision/align";
 import { nearestOf, toLab } from "../vision/color";
@@ -7,6 +7,7 @@ import { homography, sampleChart, sampleRect, UNIT_CORNERS, type Corners, type M
 import { ColorQRError, LAYERS, unframe } from "./format";
 import { layerImage, readLayer } from "./layers";
 import { PALETTE_8 } from "./palette";
+import { unpack, type Content } from "./payload";
 
 const COLORS = PALETTE_8.length;
 /** Module counts of QR versions 1 to 40. */
@@ -83,7 +84,7 @@ function candidateSizes(image: Pixels, map: Mapping): number[] {
   return [...near, ...ranked.filter((size) => !near.includes(size)).slice(0, OTHER_SIZES_TRIED)];
 }
 
-async function decodeValues(values: number[], size: number): Promise<Uint8Array> {
+async function decodeValues(values: number[], size: number) {
   const parts: Uint8Array[] = [];
   for (let bit = 0; bit < LAYERS; bit++) parts.push(await readLayer(layerImage(values, size, bit)));
   return unframe(parts);
@@ -94,7 +95,7 @@ export interface ReadOptions {
   sizes?: number;
 }
 
-export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Uint8Array> {
+export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Content> {
   const unreadable = () =>
     new ColorQRError(
       "UNREADABLE",
@@ -116,13 +117,17 @@ export async function readFromCorners(image: Pixels, clicked: Corners, options: 
       const offsets = adjust ? gridOffsets(image, map, size) : undefined;
       const { cells, strip } = sampleChart(image, map, size, COLORS, { offsets });
       const references = strip.map(toLab);
+      let framed;
       try {
-        return await decodeValues(cells.map((cell) => nearestOf(references, toLab(cell))), size);
+        framed = await decodeValues(cells.map((cell) => nearestOf(references, toLab(cell))), size);
       } catch (e) {
         // A bad checksum or version means the layers did decode: the size is right.
         if (e instanceof ColorQRError && e.code === "UNSUPPORTED_VERSION") throw e;
         if (e instanceof ColorQRError && e.code === "CORRUPTED" && adjust) throw e;
+        continue;
       }
+      // The code is read and its checksum matches: an unpacking error is final.
+      return unpack(framed);
     }
   }
   throw unreadable();

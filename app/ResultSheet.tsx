@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Output, { type Content } from "./Output";
+import type { Content } from "../lib/color-qr/payload";
+import Output, { asText } from "./Output";
 
 interface Props {
   content: Content;
@@ -13,11 +14,13 @@ interface Props {
 export default function ResultSheet({ content, onScanAgain, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState<boolean>();
+  // A file is downloaded; other text is copied.
+  const text = content.name === undefined ? asText(content.data) : undefined;
 
   useEffect(() => {
     if (!dialog.current!.open) dialog.current!.showModal();
-    // The first button, not the text above it.
-    dialog.current!.querySelector("button")!.focus();
+    // The first action, not the text above it.
+    dialog.current!.querySelector<HTMLElement>("a[download], button")!.focus();
   }, []);
 
   async function copy(text: string) {
@@ -38,8 +41,8 @@ export default function ResultSheet({ content, onScanAgain, onClose }: Props) {
         {copied === false && "Could not copy. Select the text instead."}
       </p>
       <div className="row">
-        {"text" in content && (
-          <button className="primary" onClick={() => copy(content.text)}>
+        {text !== undefined && (
+          <button className="primary" onClick={() => copy(text)}>
             {copied ? "Copied ✓" : "Copy"}
           </button>
         )}

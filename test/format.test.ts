@@ -9,24 +9,24 @@ describe("framing", () => {
 
   test.each([1, 2, 3, 4, 5, 1000])("pads %i bytes into three equal parts and restores them", (n) => {
     const data = randomBytes(n);
-    const parts = split(frame(data, "M"));
+    const parts = split(frame({ flags: 0, stored: data }, "M"));
     expect(parts).toHaveLength(3);
     expect(new Set(parts.map((p) => p.length)).size).toBe(1);
-    expect(parts[0].length).toBe(Math.ceil((9 + n) / 3));
-    expect(unframe(parts)).toEqual(data);
+    expect(parts[0].length).toBe(Math.ceil((10 + n) / 3));
+    expect(unframe(parts)).toEqual({ flags: 0, stored: data });
   });
 
   test("capacity limits per level", () => {
-    expect(LEVELS.map(maxDataSize)).toEqual([8850, 6984, 4980, 3810]);
+    expect(LEVELS.map(maxDataSize)).toEqual([8849, 6983, 4979, 3809]);
   });
 
   test.each(LEVELS)("level %s rejects one byte over the maximum and states it", (level) => {
     const max = maxDataSize(level);
-    expect(() => frame(new Uint8Array(max), level)).not.toThrow();
-    expect(() => frame(new Uint8Array(max + 1), level)).toThrow(`${max} bytes`);
+    expect(() => frame({ flags: 0, stored: new Uint8Array(max) }, level)).not.toThrow();
+    expect(() => frame({ flags: 0, stored: new Uint8Array(max + 1) }, level)).toThrow(`${max} bytes`);
   });
 
   test("rejects empty input", () => {
-    expect(() => frame(new Uint8Array(), "M")).toThrow(expect.objectContaining({ code: "EMPTY" }));
+    expect(() => frame({ flags: 0, stored: new Uint8Array() }, "M")).toThrow(expect.objectContaining({ code: "EMPTY" }));
   });
 });

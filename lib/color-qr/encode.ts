@@ -1,15 +1,11 @@
 import QRCode from "qrcode";
+import { GRID, renderLayout, type Pixels } from "../vision/layout";
 import { DEFAULT_LEVEL, frame, split, type Level } from "./format";
-import { PALETTE } from "./palette";
+import { PALETTE_8 } from "./palette";
 
-export const QUIET_ZONE = 4;
-export const MODULE_PIXELS = 8;
+export const MIN_MODULE_PIXELS = 8;
 
-export interface RGBAImage {
-  data: Uint8ClampedArray<ArrayBuffer>;
-  width: number;
-  height: number;
-}
+export type RGBAImage = Pixels;
 
 export function encode(data: Uint8Array, level: Level = DEFAULT_LEVEL): RGBAImage {
   return renderFrame(frame(data, level), level);
@@ -22,23 +18,11 @@ export function renderFrame(framed: Uint8Array, level: Level): RGBAImage {
     (part) => QRCode.create([{ data: part, mode: "byte" }], { errorCorrectionLevel: level }).modules,
   );
   const modules = layers[0].size;
-  const width = (modules + 2 * QUIET_ZONE) * MODULE_PIXELS;
-  const data = new Uint8ClampedArray(width * width * 4).fill(255);
-
-  for (let row = 0; row < modules; row++) {
-    for (let col = 0; col < modules; col++) {
-      const value = layers.reduce((v, layer, bit) => v | (layer.get(row, col) ? 1 << bit : 0), 0);
-      if (value === 0) continue; // already white
-      const [r, g, b] = PALETTE[value];
-      for (let y = 0; y < MODULE_PIXELS; y++) {
-        let i = (((row + QUIET_ZONE) * MODULE_PIXELS + y) * width + (col + QUIET_ZONE) * MODULE_PIXELS) * 4;
-        for (let x = 0; x < MODULE_PIXELS; x++, i += 4) {
-          data[i] = r;
-          data[i + 1] = g;
-          data[i + 2] = b;
-        }
-      }
-    }
+  const cells = new Uint8Array(modules * modules);
+  for (let i = 0; i < cells.length; i++) {
+    cells[i] = layers.reduce((v, layer, bit) => v | (layer.get(Math.floor(i / modules), i % modules) ? 1 << bit : 0), 0);
   }
-  return { data, width, height: width };
+  // Large codes get a larger image, so that a module stays at least 8 pixels.
+  const unit = 25 * Math.ceil(Math.max(1000, (modules * MIN_MODULE_PIXELS) / GRID.side) / 25);
+  return renderLayout(PALETTE_8, modules, cells, unit);
 }

@@ -1,6 +1,6 @@
 // Four-point mapping from chart coordinates to photo pixels, and sampling.
 
-import { GRID, STRIP, type ChartSize, type PaletteSize, type Pixels, type Point, type Rgb } from "./chart";
+import { GRID, STRIP, type Pixels, type Point, type Rgb } from "./layout";
 
 /** Corners in the order top left, top right, bottom right, bottom left. */
 export type Corners = readonly [Point, Point, Point, Point];
@@ -90,8 +90,8 @@ export interface SampleOptions {
 export function sampleChart(
   image: Pixels,
   map: Mapping,
-  size: ChartSize,
-  colors: PaletteSize,
+  size: number,
+  colors: number,
   { central = 0.5, offsets }: SampleOptions = {},
 ): Samples {
   const side = GRID.side / size;

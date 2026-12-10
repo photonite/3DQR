@@ -1,6 +1,6 @@
 # 3DQR
 
-An experiment in storing more data in a QR code by using 16 colors. Each module carries 4 bits instead of 1.
+An experiment in storing more data in a QR code by using color. Each module carries 3 bits (8 colors) instead of 1.
 
 ## Setup
 
@@ -22,9 +22,18 @@ npm start          # serve the production build
 
 Encoding and decoding run in the browser. Nothing you enter or upload is sent anywhere.
 
+## Reading a code from a photo
+
+1. Generate a code and show it on a screen, as large as is comfortable.
+2. Photograph it with all four black corner markers in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
+3. Upload the photo under "Read". Click the center of each marker: top left, top right, bottom right, bottom left. The color strip is at the top.
+4. If reading fails, use "Start over" and mark again, or take a sharper photo.
+
+Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.
+
 ## Color photo test
 
-Measures which of the 16 colors can still be told apart in a photo of a screen. Open `/photo-test` (linked from the home page).
+Measures which of 16 or 8 colors can still be told apart in a photo of a screen. Open `/photo-test` (linked from the home page).
 
 1. Choose the number of squares per side and the number of colors. Set the screen brightness you want to test and avoid reflections.
 2. Photograph the chart so that all four black corner markers are in the picture and it fills as much of the frame as possible.
@@ -49,23 +58,25 @@ The report compares reading methods side by side:
 
 No method uses the chart's expected colors. "Damaged codewords" estimates how much damage the worst of the stacked QR codes would take, to compare with what error correction can recover. A black and white code of 57 squares holds 271 bytes; to beat that, 16 colors must work at 33 squares or more, and 8 colors at 41 or more.
 
-## Format (version 1)
+## Format (version 2)
 
-Four ordinary QR codes of the same version and error correction level are stacked. A module's value is `layer0 + 2*layer1 + 4*layer2 + 8*layer3` (dark = 1) and picks a color from the table in [lib/color-qr/palette.ts](lib/color-qr/palette.ts). Where the layers agree, as in the finder patterns, the result is black and white.
+Three ordinary QR codes of the same version and error correction level are stacked. A module's value is `layer0 + 2*layer1 + 4*layer2` (dark = 1) and picks one of white, yellow, cyan, lime, magenta, red, blue or black ([lib/color-qr/palette.ts](lib/color-qr/palette.ts)). Where the layers agree, as in the finder patterns, the result is black and white. The image also carries a strip of the 8 colors, which the reader compares against, and four corner markers.
 
-The data is framed as `"CQ"`, format version (1 byte), length (2 bytes), CRC-32 (4 bytes), data. It is zero-padded to a multiple of 4 and split into four equal parts, one per layer.
+The data is framed as `"CQ"`, format version (1 byte), length (2 bytes), CRC-32 (4 bytes), data. It is zero-padded to a multiple of 3 and split into three equal parts, one per layer.
 
 | Error correction | Maximum data |
 |---|---|
-| L | 11,803 bytes |
-| M (default) | 9,315 bytes |
-| Q | 6,643 bytes |
-| H | 5,083 bytes |
+| L | 8,850 bytes |
+| M (default) | 6,984 bytes |
+| Q | 4,980 bytes |
+| H | 3,810 bytes |
+
+PNG files in the earlier 16-color format (version 1) still open; photos of them cannot be read.
 
 ## Current limits
 
-- Only PNG files produced by the generator are supported. Resized, recompressed, rotated, printed or photographed codes are not.
-- Color QR codes cannot be read from photos or a camera yet. The photo test only measures color recognition.
+- The four corner markers have to be clicked by hand; there is no automatic detection or live camera.
+- Photo reading has been designed around a screen. Printed codes are untested.
 - The UI generates codes from text only. The codec in `lib/color-qr` accepts any bytes.
 - Data is neither compressed nor encrypted.
 - The format is not compatible with ordinary QR readers or other color barcode standards.

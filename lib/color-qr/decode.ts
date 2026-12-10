@@ -1,11 +1,35 @@
-import { readBarcodes } from "zxing-wasm/reader";
-import type { RGBAImage } from "./encode";
-import { ColorQRError, LAYERS, unframe } from "./format";
+import { pixelOffset } from "../vision/sampling";
+import { MARGIN_PIXELS, UNIT_PIXELS, type Pixels } from "../vision/layout";
+import { ColorQRError, V1_LAYERS, unframe } from "./format";
+import { readLayer } from "./layers";
 import { nearestIndex } from "./palette";
+import { readFromCorners } from "./read";
+import type { Corners } from "../vision/sampling";
 
-/** Splits a color image into one black and white image per bit. */
-function separate({ data, width, height }: RGBAImage): RGBAImage[] {
-  const layers = Array.from({ length: LAYERS }, () => ({
+/**
+ * Version 1 images are 8 pixels per module with a quiet zone of 4. No version 2
+ * image has such a width, and a large version 1 image has dark pixels where
+ * version 2 has its markers.
+ */
+const isVersion1Width = (width: number) => width >= 232 && width <= 1480 && (width - 232) % 32 === 0;
+
+/** Where the markers are in an unmodified version 2 image, if they are there. */
+function exactCorners(image: Pixels): Corners | undefined {
+  const { width, height, data } = image;
+  if (width !== height || isVersion1Width(width)) return undefined;
+  const near = (width * MARGIN_PIXELS) / (UNIT_PIXELS + 2 * MARGIN_PIXELS);
+  const far = width - near;
+  const corners: Corners = [{ x: near, y: near }, { x: far, y: near }, { x: far, y: far }, { x: near, y: far }];
+  const dark = corners.every((p) => {
+    const i = pixelOffset(image, p);
+    return data[i] + data[i + 1] + data[i + 2] < 384;
+  });
+  return dark ? corners : undefined;
+}
+
+/** Decodes a 16-color version 1 image by separating its colors into 4 layers. */
+async function decodeVersion1({ data, width, height }: Pixels): Promise<Uint8Array> {
+  const layers = Array.from({ length: V1_LAYERS }, () => ({
     data: new Uint8ClampedArray(data.length).fill(255),
     width,
     height,
@@ -18,25 +42,25 @@ function separate({ data, width, height }: RGBAImage): RGBAImage[] {
       value = nearestIndex(data[i], data[i + 1], data[i + 2]);
       cache.set(key, value);
     }
-    for (let bit = 0; bit < LAYERS; bit++) {
+    for (let bit = 0; bit < V1_LAYERS; bit++) {
       if (value & (1 << bit)) layers[bit].data.fill(0, i, i + 3);
     }
   }
-  return layers;
-}
-
-async function readLayer(image: RGBAImage): Promise<Uint8Array> {
-  const options = { formats: ["QRCode" as const], maxNumberOfSymbols: 1, tryHarder: true };
-  // "isPure" suits generated images; the general detector is the fallback.
-  for (const isPure of [true, false]) {
-    const [result] = await readBarcodes(image as ImageData, { ...options, isPure });
-    if (result?.isValid) return result.bytes;
-  }
-  throw new ColorQRError("UNREADABLE", "No readable color QR code was found in this image.");
-}
-
-export async function decode(image: RGBAImage): Promise<Uint8Array> {
   const parts: Uint8Array[] = [];
-  for (const layer of separate(image)) parts.push(await readLayer(layer));
+  for (const layer of layers) parts.push(await readLayer(layer));
   return unframe(parts);
 }
+
+/** Decodes an image as it was generated, in either format version. */
+export async function decode(image: Pixels): Promise<Uint8Array> {
+  const corners = exactCorners(image);
+  if (corners) {
+    try {
+      return await readFromCorners(image, corners);
+    } catch (e) {
+      if (!(e instanceof ColorQRError) || e.code !== "UNREADABLE") throw e;
+    }
+  }
+  return decodeVersion1(image);
+}
+

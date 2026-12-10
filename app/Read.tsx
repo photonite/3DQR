@@ -1,16 +1,16 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import "./decoder";
 import { decode } from "../lib/color-qr/decode";
 import { ColorQRError } from "../lib/color-qr/format";
+import { readFromCorners } from "../lib/color-qr/read";
+import type { Point } from "../lib/vision/layout";
+import type { Corners } from "../lib/vision/sampling";
+import { CornerPicker, loadPhoto, type Photo } from "./photo";
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-
-async function pixels(file: File) {
-  const head = new Uint8Array(await file.slice(0, 8).arrayBuffer());
-  if (!PNG_SIGNATURE.every((byte, i) => head[i] === byte)) throw new Error("Please choose a PNG image.");
-  // Keep the file's exact colors: no color management, no alpha premultiplying.
+/** The file's exact colors: no color management, no alpha premultiplying. */
+async function exactPixels(file: File) {
   const bitmap = await createImageBitmap(file, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   const canvas = document.createElement("canvas");
   canvas.width = bitmap.width;
@@ -23,37 +23,93 @@ async function pixels(file: File) {
 
 type Result = { text: string } | { binarySize: number } | { error: string } | { busy: true };
 
+function show(data: Uint8Array): Result {
+  try {
+    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data) };
+  } catch {
+    return { binarySize: data.length };
+  }
+}
+
+const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could not read this image.");
+
 export default function Read() {
   const [result, setResult] = useState<Result>();
+  /** Set when the file could not be read directly and needs its markers marked. */
+  const [photo, setPhoto] = useState<Photo>();
+  const [corners, setCorners] = useState<Point[]>([]);
+  const [hint, setHint] = useState<string>();
   const latest = useRef(0);
 
-  async function read(event: ChangeEvent<HTMLInputElement>) {
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = ""; // allow choosing the same file again
     if (!file) return;
     const request = ++latest.current;
+    setPhoto(undefined);
+    setCorners([]);
+    setHint(undefined);
     setResult({ busy: true });
-    let next: Result;
+
+    let loaded: Photo;
     try {
-      const data = await decode(await pixels(file));
-      try {
-        next = { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data) };
-      } catch {
-        next = { binarySize: data.length };
-      }
+      loaded = await loadPhoto(file);
     } catch (e) {
-      const known = e instanceof ColorQRError || (e instanceof Error && e.message.startsWith("Please"));
-      next = { error: known ? (e as Error).message : "Could not read this image." };
+      if (request === latest.current) setResult({ error: (e as Error).message });
+      return;
     }
-    if (request === latest.current) setResult(next);
+    try {
+      const data = await decode(await exactPixels(file));
+      if (request === latest.current) setResult(show(data));
+    } catch (e) {
+      if (request !== latest.current) return;
+      setPhoto(loaded);
+      setHint(`Could not read the file directly: ${message(e)} If this is a photo of a code, mark its markers.`);
+      setResult(undefined);
+    }
   }
+
+  /** The user marked a corner or started over: an earlier outcome no longer applies. */
+  function mark(next: Point[]) {
+    setCorners(next);
+    setResult(undefined);
+  }
+
+  useEffect(() => {
+    if (!photo || corners.length !== 4) return;
+    setResult({ busy: true });
+    let stale = false;
+    // Let the browser show that work started.
+    const timer = setTimeout(async () => {
+      let next: Result;
+      try {
+        next = show(await readFromCorners(photo.pixels, corners as unknown as Corners));
+      } catch (e) {
+        next = { error: message(e) };
+      }
+      if (stale) return;
+      setResult(next);
+      // After a failure the corners can be marked again straight away.
+      if ("error" in next) setCorners([]);
+    }, 50);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [photo, corners]);
 
   return (
     <section>
       <h2>Read</h2>
-      <label htmlFor="file">Color QR code (PNG)</label>
-      <input id="file" type="file" accept="image/png" onChange={read} />
-      {result && "busy" in result && <p>Reading…</p>}
+      <label htmlFor="file">Color QR code: the PNG, or a photo (JPEG or PNG)</label>
+      <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} />
+      {photo && (
+        <>
+          <p id="hint">{hint}</p>
+          <CornerPicker photo={photo} corners={corners} onChange={mark} done="All corners marked." />
+        </>
+      )}
+      {result && "busy" in result && <p id="busy">Reading…</p>}
       {result && "error" in result && (
         <p role="alert" className="error">
           {result.error}

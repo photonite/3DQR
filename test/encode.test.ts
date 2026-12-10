@@ -1,41 +1,55 @@
-import { expect, test } from "vitest";
-import { encode, MODULE_PIXELS, PALETTE, QUIET_ZONE, type RGBAImage } from "../lib/color-qr";
+import { describe, expect, test } from "vitest";
+import { encode, MIN_MODULE_PIXELS, PALETTE_8, type RGBAImage } from "../lib/color-qr";
+import { GRID, MARGIN_PIXELS, STRIP, UNIT_PIXELS } from "../lib/vision/layout";
 import { randomBytes } from "./helpers";
 
-const pixel = ({ data, width }: RGBAImage, x: number, y: number) =>
-  Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 4));
+/** Color of the pixel at a chart position. */
+function at({ data, width }: RGBAImage, u: number, v: number) {
+  const unit = width / (1 + (2 * MARGIN_PIXELS) / UNIT_PIXELS);
+  const x = Math.floor(unit * (MARGIN_PIXELS / UNIT_PIXELS + u));
+  const y = Math.floor(unit * (MARGIN_PIXELS / UNIT_PIXELS + v));
+  return Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)).join();
+}
 
-const image = encode(randomBytes(500));
-const modules = image.width / MODULE_PIXELS - 2 * QUIET_ZONE;
-const moduleColor = (row: number, col: number) =>
-  pixel(image, (col + QUIET_ZONE) * MODULE_PIXELS, (row + QUIET_ZONE) * MODULE_PIXELS).slice(0, 3);
-
-test("uses only table colors, fully opaque", () => {
-  const table = new Set(PALETTE.map((c) => `${c.join()},255`));
+test("uses only the 8 colors, fully opaque", () => {
+  const image = encode(randomBytes(500));
+  const table = new Set(PALETTE_8.map((c) => `${c.join()},255`));
   const used = new Set<string>();
   for (let i = 0; i < image.data.length; i += 4) used.add(image.data.slice(i, i + 4).join());
   expect([...used].filter((c) => !table.has(c))).toEqual([]);
-  expect(used.size).toBe(16);
+  expect(used.size).toBe(8);
 });
 
-test("finder patterns are black and white", () => {
-  for (const [top, left] of [[0, 0], [0, modules - 7], [modules - 7, 0]]) {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < 7; c++) {
-        const ring = Math.max(Math.abs(r - 3), Math.abs(c - 3));
-        expect(moduleColor(top + r, left + c)).toEqual(ring === 2 ? [255, 255, 255] : [0, 0, 0]);
+// 20 bytes make a 21 module code; 3000 and 6984 make large ones.
+describe.each([[20, 21], [3000, 117], [6984, 177]])("%i bytes", (bytes, modules) => {
+  const image = encode(randomBytes(bytes), "M");
+  const side = GRID.side / modules;
+  const moduleColor = (row: number, col: number) => at(image, GRID.x + (col + 0.5) * side, GRID.y + (row + 0.5) * side);
+
+  test("finder patterns are black and white", () => {
+    for (const [top, left] of [[0, 0], [0, modules - 7], [modules - 7, 0]]) {
+      for (let r = 0; r < 7; r++) {
+        for (let c = 0; c < 7; c++) {
+          const ring = Math.max(Math.abs(r - 3), Math.abs(c - 3));
+          expect(moduleColor(top + r, left + c)).toEqual(ring === 2 ? "255,255,255" : "0,0,0");
+        }
       }
     }
-  }
-});
+  });
 
-test("has a white quiet zone of 4 modules", () => {
-  const margin = QUIET_ZONE * MODULE_PIXELS;
-  expect(QUIET_ZONE).toBeGreaterThanOrEqual(4);
-  for (let y = 0; y < image.height; y++) {
-    for (let x = 0; x < image.width; x++) {
-      const inMargin = x < margin || y < margin || x >= image.width - margin || y >= image.height - margin;
-      if (inMargin && pixel(image, x, y).join() !== "255,255,255,255") throw new Error(`colored at ${x},${y}`);
+  test("markers and strip are at the same relative places, apart from the code", () => {
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) expect(at(image, u, v)).toBe("0,0,0");
+    PALETTE_8.forEach((color, i) => {
+      expect(at(image, STRIP.x + ((i + 0.5) * STRIP.width) / 8, STRIP.y + STRIP.height / 2)).toBe(color.join());
+    });
+    // White between the code and the strip and markers.
+    for (let t = 0.1; t < 0.9; t += 0.05) {
+      for (const [u, v] of [[t, 0.1], [0.045, t], [0.955, t], [t, 0.99]]) expect(at(image, u, v)).toBe("255,255,255");
     }
-  }
+  });
+
+  test("a module is at least 8 pixels", () => {
+    const unit = image.width / (1 + (2 * MARGIN_PIXELS) / UNIT_PIXELS);
+    expect(unit * side).toBeGreaterThanOrEqual(MIN_MODULE_PIXELS);
+  });
 });

@@ -1,9 +1,8 @@
 // Test chart: layout, content and rendering.
 // Chart coordinates: the four marker centers are the corners of the unit square.
 
-import { PALETTE } from "../color-qr/palette";
-
-export type Rgb = [number, number, number];
+import { PALETTE, PALETTE_8 } from "../color-qr/palette";
+import { renderLayout, type Pixels } from "../vision/layout";
 
 export const CHART_SIZES = [25, 33, 41, 57, 97] as const;
 export type ChartSize = (typeof CHART_SIZES)[number];
@@ -16,7 +15,7 @@ interface ChartPalette {
   names: readonly string[];
 }
 
-/** 16 colors: the codec's table. 8 colors: the corners of the RGB cube. White is first, black last. */
+/** 16 colors: format version 1's table. 8 colors: version 2's. White is first, black last. */
 export const PALETTES: Record<PaletteSize, ChartPalette> = {
   16: {
     colors: PALETTE,
@@ -26,32 +25,10 @@ export const PALETTES: Record<PaletteSize, ChartPalette> = {
     ],
   },
   8: {
-    colors: [
-      [255, 255, 255], [255, 255, 0], [0, 255, 255], [0, 255, 0],
-      [255, 0, 255], [255, 0, 0], [0, 0, 255], [0, 0, 0],
-    ],
+    colors: PALETTE_8,
     names: ["white", "yellow", "cyan", "lime", "magenta", "red", "blue", "black"],
   },
 };
-
-export const MARKER = 0.04;
-export const GRID = { x: 0.07, y: 0.11, side: 0.86 };
-export const STRIP = { x: 0.08, y: 0.03, width: 0.84, height: 0.06 };
-
-/** Pixels between marker centers, and around them, in the rendered chart. */
-export const UNIT_PIXELS = 1000;
-export const MARGIN_PIXELS = 40;
-
-export interface Point {
-  x: number;
-  y: number;
-}
-
-export interface Pixels {
-  data: Uint8ClampedArray<ArrayBuffer>;
-  width: number;
-  height: number;
-}
 
 function mulberry32(seed: number) {
   return () => {
@@ -74,38 +51,6 @@ export function chartCells(size: ChartSize, colors: PaletteSize = 16): number[] 
   return cells;
 }
 
-/** Color index at a chart position, or undefined for the white background. */
-function colorAt(cells: number[], size: ChartSize, colors: PaletteSize, u: number, v: number): number | undefined {
-  for (const cx of [0, 1]) {
-    for (const cy of [0, 1]) {
-      if (Math.abs(u - cx) <= MARKER / 2 && Math.abs(v - cy) <= MARKER / 2) return colors - 1;
-    }
-  }
-  if (u >= STRIP.x && u < STRIP.x + STRIP.width && v >= STRIP.y && v < STRIP.y + STRIP.height) {
-    return Math.floor(((u - STRIP.x) / STRIP.width) * colors);
-  }
-  const col = Math.floor(((u - GRID.x) / GRID.side) * size);
-  const row = Math.floor(((v - GRID.y) / GRID.side) * size);
-  if (col >= 0 && col < size && row >= 0 && row < size) return cells[row * size + col];
-  return undefined;
-}
-
 export function renderChart(size: ChartSize, colors: PaletteSize = 16, cells = chartCells(size, colors)): Pixels {
-  const palette = PALETTES[colors].colors;
-  const width = UNIT_PIXELS + 2 * MARGIN_PIXELS;
-  const data = new Uint8ClampedArray(width * width * 4).fill(255);
-  for (let y = 0; y < width; y++) {
-    for (let x = 0; x < width; x++) {
-      // Pixel centers, so every pixel is exactly one table color.
-      const color = colorAt(
-        cells,
-        size,
-        colors,
-        (x + 0.5 - MARGIN_PIXELS) / UNIT_PIXELS,
-        (y + 0.5 - MARGIN_PIXELS) / UNIT_PIXELS,
-      );
-      if (color !== undefined) data.set(palette[color], (y * width + x) * 4);
-    }
-  }
-  return { data, width, height: width };
+  return renderLayout(PALETTES[colors].colors, size, cells);
 }

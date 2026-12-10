@@ -1,9 +1,10 @@
 // Scores each reading method against the chart's known content.
 
-import { chartCells, GRID, type ChartSize, type PaletteSize, type Pixels, type Rgb } from "./chart";
-import { unitLength } from "./improve";
+import { unitLength } from "../vision/align";
+import { GRID, type Pixels, type Rgb } from "../vision/layout";
+import type { Corners } from "../vision/sampling";
+import { chartCells, type ChartSize, type PaletteSize } from "./chart";
 import { METHODS, readChart, type MethodId } from "./readers";
-import type { Corners } from "./sampling";
 
 export const REGIONS = 5;
 

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import QRCode from "qrcode";
 import { PNG } from "pngjs";
 import { describe, expect, test } from "vitest";
@@ -33,6 +34,12 @@ describe("round trip", () => {
   }, 30_000);
 });
 
+test("a version 1 (16-color) image still decodes", async () => {
+  const png = PNG.sync.read(readFileSync(new URL("./fixtures/version1.png", import.meta.url)));
+  const image = { data: new Uint8ClampedArray(png.data), width: png.width, height: png.height };
+  expect(await decode(image)).toEqual(randomBytes(200, 42));
+});
+
 describe("invalid images", () => {
   test("ordinary black and white QR code", async () => {
     const png = PNG.sync.read(await QRCode.toBuffer("just a normal code", { scale: 8 }));
@@ -53,7 +60,7 @@ describe("invalid images", () => {
 
   test("unknown format version", async () => {
     const framed = frame(randomBytes(100), "M");
-    framed[2] = 2;
+    framed[2] = 3;
     await expect(decode(renderFrame(framed, "M"))).rejects.toMatchObject({ code: "UNSUPPORTED_VERSION" });
   });
 });

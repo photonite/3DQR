@@ -1,12 +1,14 @@
-// Format version 1: payload framing, layer splitting and capacity.
+// Payload framing, layer splitting and capacity.
+// Version 2 (written): 8 colors, 3 layers. Version 1 (still read): 16 colors, 4 layers.
 
 export type Level = "L" | "M" | "Q" | "H";
 export const LEVELS: readonly Level[] = ["L", "M", "Q", "H"];
 export const DEFAULT_LEVEL: Level = "M";
 
-export const LAYERS = 4;
+export const LAYERS = 3;
+export const V1_LAYERS = 4;
 const MAGIC = [0x43, 0x51]; // "CQ"
-const FORMAT_VERSION = 1;
+const FORMAT_VERSION = 2;
 export const HEADER_SIZE = 9;
 
 /** Byte-mode capacity of a version 40 QR code. */
@@ -75,7 +77,8 @@ export function unframe(parts: Uint8Array[]): Uint8Array {
   const notColor = () => new ColorQRError("NOT_COLOR_QR", "This is not a color QR code.");
   if (parts.some((p) => p.length !== size) || joined.length < HEADER_SIZE) throw notColor();
   if (joined[0] !== MAGIC[0] || joined[1] !== MAGIC[1]) throw notColor();
-  if (joined[2] !== FORMAT_VERSION) {
+  // The number of layers says which version the header must name.
+  if (joined[2] !== (parts.length === V1_LAYERS ? 1 : FORMAT_VERSION)) {
     throw new ColorQRError("UNSUPPORTED_VERSION", `Unsupported color QR format version ${joined[2]}.`);
   }
   const view = new DataView(joined.buffer);

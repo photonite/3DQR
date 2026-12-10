@@ -3,19 +3,15 @@ import { crc32 } from "../lib/color-qr/format";
 import {
   CHART_SIZES,
   chartCells,
-  GRID,
-  MARGIN_PIXELS,
   PALETTE_SIZES,
   PALETTES,
   renderChart,
-  UNIT_PIXELS,
-  type Pixels,
-  type Point,
 } from "../lib/color-test/chart";
-import { refineCorners } from "../lib/color-test/improve";
 import { METHODS } from "../lib/color-test/readers";
 import { analyze, summarize } from "../lib/color-test/report";
-import { homography, type Corners } from "../lib/color-test/sampling";
+import { refineCorners } from "../lib/vision/align";
+import { GRID, MARGIN_PIXELS, UNIT_PIXELS, type Pixels, type Point } from "../lib/vision/layout";
+import { homography, type Corners } from "../lib/vision/sampling";
 import { randomBytes } from "./helpers";
 
 const lo = MARGIN_PIXELS;
@@ -79,6 +75,11 @@ function boxBlur({ data, width, height }: Pixels, radius: number): Pixels {
 const kinds = PALETTE_SIZES.flatMap((colors) => CHART_SIZES.map((size) => [size, colors] as const));
 
 describe("chart", () => {
+  test("rendered pixels are unchanged by sharing the layout code", () => {
+    const fingerprint = (size: 25 | 41 | 97, colors: 16 | 8) => crc32(new Uint8Array(renderChart(size, colors).data.buffer));
+    expect([fingerprint(25, 16), fingerprint(97, 8), fingerprint(41, 8)]).toEqual([3247618603, 742631357, 101437277]);
+  });
+
   test("16-color charts of the first sizes are unchanged", () => {
     const fingerprint = (size: 25 | 57 | 97) => crc32(Uint8Array.from(chartCells(size)));
     expect([fingerprint(25), fingerprint(57), fingerprint(97)]).toEqual([1701349166, 1661643781, 4256979180]);

@@ -12,7 +12,7 @@ export default function Page() {
       </p>
       <h1>Color photo test</h1>
       <p>
-        Find out which of the 16 colors survive being photographed. Photos are processed in your browser and are not
+        Find out which colors survive being photographed. Photos are processed in your browser and are not
         sent anywhere.
       </p>
       <PhotoTest />

@@ -1,3 +1,15 @@
+/** Color table of format version 2. The index is the 3-bit module value: yellow, cyan and magenta act as inks. */
+export const PALETTE_8: readonly (readonly [number, number, number])[] = [
+  [255, 255, 255], // 0 white
+  [255, 255, 0], // 1 yellow
+  [0, 255, 255], // 2 cyan
+  [0, 255, 0], // 3 lime
+  [255, 0, 255], // 4 magenta
+  [255, 0, 0], // 5 red
+  [0, 0, 255], // 6 blue
+  [0, 0, 0], // 7 black
+];
+
 /** Color table of format version 1. The index is the 4-bit module value. */
 export const PALETTE: readonly (readonly [number, number, number])[] = [
   [255, 255, 255], // 0 white

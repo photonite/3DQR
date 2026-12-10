@@ -7,3 +7,13 @@ textarea { box-sizing: border-box; width: 100%; }
 .error { color: #b00020; }
 figure { margin: 1rem 0; }
 img { display: block; width: 100%; image-rendering: pixelated; margin-bottom: 0.5rem; }
+canvas { display: block; margin: 1rem 0; }
+.wide { position: relative; left: 50%; transform: translateX(-50%); }
+.chart { width: min(95vw, 95vh); image-rendering: pixelated; }
+.photo { width: 95vw; cursor: crosshair; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #ddd; padding: 0.25rem 0.5rem; text-align: left; font-weight: normal; }
+thead th { font-weight: bold; }
+.swatch { display: inline-block; width: 0.8em; height: 0.8em; margin: 0 0.3em; border: 1px solid #888; }
+.scroll { width: max-content; max-width: 95vw; overflow-x: auto; }
+.scroll th, .scroll td { font-size: 0.85rem; }

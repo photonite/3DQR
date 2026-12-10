@@ -5,3 +5,7 @@ next-env.d.ts
 *.tsbuildinfo
 .DS_Store
 public/zxing_reader.wasm
+
+# Test photos and reports: photos can show screen contents and location data
+photos/
+reports/

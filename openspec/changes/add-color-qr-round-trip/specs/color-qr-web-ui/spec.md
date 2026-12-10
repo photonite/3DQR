@@ -1,0 +1,47 @@
+# Spec Delta
+
+## Purpose
+
+Lets a person generate color QR code images from text and read them back in a web browser, without sending their data anywhere.
+
+## ADDED Requirements
+
+### Requirement: Generate from text
+The UI SHALL turn entered text into a color QR code preview, with a choice of error correction level, and let the user download it as a PNG.
+
+#### Scenario: Generate and download
+- **WHEN** the user enters text and generates a code
+- **THEN** the code is shown and can be downloaded as a PNG that decodes to the same text
+
+#### Scenario: Text too long
+- **WHEN** the text exceeds the capacity of the chosen level
+- **THEN** an error states the limit and no code is offered for download
+
+### Requirement: Show capacity use
+The UI SHALL show the size of the entered text in UTF-8 bytes against the maximum for the chosen level.
+
+#### Scenario: Typing updates the count
+- **WHEN** the user changes the text or the level
+- **THEN** the byte count and maximum update
+
+### Requirement: Read an uploaded image
+The UI SHALL decode a PNG chosen by the user and show the recovered text.
+
+#### Scenario: Valid code
+- **WHEN** the user uploads a PNG produced by the generator
+- **THEN** the original text is shown
+
+#### Scenario: Unreadable image
+- **WHEN** the user uploads an image that cannot be decoded
+- **THEN** an error message is shown and no text from an earlier upload remains
+
+#### Scenario: Data that is not text
+- **WHEN** the decoded bytes are not valid UTF-8
+- **THEN** the UI says the content is binary and states its size
+
+### Requirement: Local processing
+The UI SHALL encode and decode in the browser and MUST NOT send entered text or uploaded images over the network.
+
+#### Scenario: No network use
+- **WHEN** the loaded app generates and reads a code
+- **THEN** no request carries the data, and no request goes to a third-party host

@@ -1,0 +1,9 @@
+body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+section { margin-top: 2rem; }
+label { display: block; margin-bottom: 0.25rem; }
+textarea { box-sizing: border-box; width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 0.5rem; }
+.row label { margin: 0; }
+.error { color: #b00020; }
+figure { margin: 1rem 0; }
+img { display: block; width: 100%; image-rendering: pixelated; margin-bottom: 0.5rem; }

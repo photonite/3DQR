@@ -25,14 +25,18 @@ The UI SHALL show the size of the entered text in UTF-8 bytes against the maximu
 - **THEN** the byte count and maximum update
 
 ### Requirement: Read an uploaded image
-The UI SHALL decode a PNG or JPEG chosen by the user and show the recovered text. When the file cannot be read directly, the UI SHALL show it and ask the user to mark the four corner markers.
+The UI SHALL decode a PNG or JPEG chosen by the user and show the recovered text. A photo SHALL be read without help when its markers are found. When they are not found or the reading fails, the UI SHALL show the photo and ask the user to mark the four corner markers.
 
 #### Scenario: Valid code
 - **WHEN** the user uploads a PNG produced by the generator
 - **THEN** the original text is shown without any marking
 
 #### Scenario: Photo
-- **WHEN** the user uploads a photo of a code and marks its four markers
+- **WHEN** the user uploads a photo of a code and its markers are found
+- **THEN** the original text is shown without any marking, and the photo shows where the markers were found
+
+#### Scenario: Manual marking
+- **WHEN** the markers are not found and the user marks them
 - **THEN** the original text is shown
 
 #### Scenario: Marking again

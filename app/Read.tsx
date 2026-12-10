@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import "./decoder";
 import { decode } from "../lib/color-qr/decode";
+import { detectMarkers } from "../lib/color-qr/detect";
 import { ColorQRError } from "../lib/color-qr/format";
 import { readFromCorners } from "../lib/color-qr/read";
 import type { Point } from "../lib/vision/layout";
@@ -35,7 +36,7 @@ const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could 
 
 export default function Read() {
   const [result, setResult] = useState<Result>();
-  /** Set when the file could not be read directly and needs its markers marked. */
+  /** Set when the file could not be read directly and is read as a photo. */
   const [photo, setPhoto] = useState<Photo>();
   const [corners, setCorners] = useState<Point[]>([]);
   const [hint, setHint] = useState<string>();
@@ -62,10 +63,21 @@ export default function Read() {
       const data = await decode(await exactPixels(file));
       if (request === latest.current) setResult(show(data));
     } catch (e) {
+      // Let the browser show that work continues.
+      await new Promise((resolve) => setTimeout(resolve, 50));
       if (request !== latest.current) return;
+      const found = detectMarkers(loaded.pixels);
       setPhoto(loaded);
-      setHint(`Could not read the file directly: ${message(e)} If this is a photo of a code, mark its markers.`);
       setResult(undefined);
+      if (found) {
+        // Placed like clicks, so that reading and starting over work the same way.
+        setCorners([...found]);
+        setHint("The markers were found automatically. If reading fails, mark them yourself.");
+      } else {
+        setHint(
+          `Could not read the file directly: ${message(e)} The markers were not found: if this is a photo of a code, mark them.`,
+        );
+      }
     }
   }
 

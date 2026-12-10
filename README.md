@@ -26,8 +26,8 @@ Encoding and decoding run in the browser. Nothing you enter or upload is sent an
 
 1. Generate a code and show it on a screen, as large as is comfortable.
 2. Photograph it with all four black corner markers in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
-3. Upload the photo under "Read". Click the center of each marker: top left, top right, bottom right, bottom left. The color strip is at the top.
-4. If reading fails, use "Start over" and mark again, or take a sharper photo.
+3. Upload the photo under "Read". The four markers are found and the code is read, whichever way up the photo is.
+4. If the markers are not found or reading fails, click the center of each: top left, top right, bottom right, bottom left, as seen with the color strip at the top. "Start over" clears the marks.
 
 Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.
 
@@ -75,7 +75,8 @@ PNG files in the earlier 16-color format (version 1) still open; photos of them 
 
 ## Current limits
 
-- The four corner markers have to be clicked by hand; there is no automatic detection or live camera.
+- All four corner markers must be in the picture. Many dark squares around the code can keep them from being found.
+- There is no live camera.
 - Photo reading has been designed around a screen. Printed codes are untested.
 - The UI generates codes from text only. The codec in `lib/color-qr` accepts any bytes.
 - Data is neither compressed nor encrypted.

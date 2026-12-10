@@ -68,3 +68,11 @@ describe("photos", () => {
     await expect(result).rejects.toMatchObject({ code: "UNREADABLE" });
   }, 60_000);
 });
+
+describe("limited effort", () => {
+  test.each([25, 57])("still reads a curved code of %i modules", async (modules) => {
+    const data = dataFor(modules);
+    const { image: photo } = photograph(encode(data), { bend: curved(18), blur: 1, noise: 8 });
+    expect(await readFromCorners(photo, TILTED, { sizes: 2 })).toEqual(data);
+  }, 30_000);
+});

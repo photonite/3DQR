@@ -1,14 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import "./decoder";
-import { decode } from "../lib/color-qr/decode";
-import { detectMarkers } from "../lib/color-qr/detect";
 import { ColorQRError } from "../lib/color-qr/format";
-import { readFromCorners } from "../lib/color-qr/read";
 import type { Point } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 import { CornerPicker, loadPhoto, type Photo } from "./photo";
+import Output, { toContent, type Content } from "./Output";
+import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
 
 /** The file's exact colors: no color management, no alpha premultiplying. */
 async function exactPixels(file: File) {
@@ -22,15 +20,7 @@ async function exactPixels(file: File) {
   return context.getImageData(0, 0, canvas.width, canvas.height);
 }
 
-type Result = { text: string } | { binarySize: number } | { error: string } | { busy: true };
-
-function show(data: Uint8Array): Result {
-  try {
-    return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(data) };
-  } catch {
-    return { binarySize: data.length };
-  }
-}
+type Result = Content | { error: string } | { busy: true };
 
 const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could not read this image.");
 
@@ -41,12 +31,15 @@ export default function Read() {
   const [corners, setCorners] = useState<Point[]>([]);
   const [hint, setHint] = useState<string>();
   const latest = useRef(0);
+  /** The reading started for the chosen file, so that choosing another one abandons it. */
+  const job = useRef<Job<unknown>>(undefined);
 
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = ""; // allow choosing the same file again
     if (!file) return;
     const request = ++latest.current;
+    job.current?.cancel();
     setPhoto(undefined);
     setCorners([]);
     setHint(undefined);
@@ -60,13 +53,18 @@ export default function Read() {
       return;
     }
     try {
-      const data = await decode(await exactPixels(file));
-      if (request === latest.current) setResult(show(data));
-    } catch (e) {
-      // Let the browser show that work continues.
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      const exact = await exactPixels(file);
       if (request !== latest.current) return;
-      const found = detectMarkers(loaded.pixels);
+      const decoding = decodeImage(exact);
+      job.current = decoding;
+      const data = await decoding.result;
+      if (request === latest.current) setResult(toContent(data));
+    } catch (e) {
+      if (request !== latest.current) return;
+      const finding = findMarkers(loaded.pixels);
+      job.current = finding;
+      const found = await finding.result.catch(() => undefined);
+      if (request !== latest.current) return;
       setPhoto(loaded);
       setResult(undefined);
       if (found) {
@@ -91,22 +89,21 @@ export default function Read() {
     if (!photo || corners.length !== 4) return;
     setResult({ busy: true });
     let stale = false;
-    // Let the browser show that work started.
-    const timer = setTimeout(async () => {
-      let next: Result;
-      try {
-        next = show(await readFromCorners(photo.pixels, corners as unknown as Corners));
-      } catch (e) {
-        next = { error: message(e) };
-      }
-      if (stale) return;
-      setResult(next);
-      // After a failure the corners can be marked again straight away.
-      if ("error" in next) setCorners([]);
-    }, 50);
+    const reading = readMarked(photo.pixels, corners as unknown as Corners);
+    reading.result.then(
+      (data) => {
+        if (!stale) setResult(toContent(data));
+      },
+      (e) => {
+        if (stale) return;
+        setResult({ error: message(e) });
+        // After a failure the corners can be marked again straight away.
+        setCorners([]);
+      },
+    );
     return () => {
       stale = true;
-      clearTimeout(timer);
+      reading.cancel();
     };
   }, [photo, corners]);
 
@@ -127,15 +124,7 @@ export default function Read() {
           {result.error}
         </p>
       )}
-      {result && "binarySize" in result && (
-        <p id="output">The content is binary data, {result.binarySize.toLocaleString("en-US")} bytes.</p>
-      )}
-      {result && "text" in result && (
-        <>
-          <label htmlFor="output">Decoded text</label>
-          <textarea id="output" rows={6} readOnly value={result.text} />
-        </>
-      )}
+      {result && ("text" in result || "binarySize" in result) && <Output id="output" content={result} />}
     </section>
   );
 }

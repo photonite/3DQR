@@ -89,7 +89,12 @@ async function decodeValues(values: number[], size: number): Promise<Uint8Array>
   return unframe(parts);
 }
 
-export async function readFromCorners(image: Pixels, clicked: Corners): Promise<Uint8Array> {
+export interface ReadOptions {
+  /** Try only this many of the most likely code sizes, to give up sooner. */
+  sizes?: number;
+}
+
+export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Uint8Array> {
   const unreadable = () =>
     new ColorQRError(
       "UNREADABLE",
@@ -104,7 +109,7 @@ export async function readFromCorners(image: Pixels, clicked: Corners): Promise<
   // Fewer than 2 pixels per unit of the smallest code is no photo of a code.
   if (unitLength(clicked) * GRID.side < 2 * SIZES[0]) throw unreadable();
 
-  const sizes = candidateSizes(image, map);
+  const sizes = candidateSizes(image, map).slice(0, options.sizes);
   // First every size as mapped, which is quick; then again following the screen's curve.
   for (const adjust of [false, true]) {
     for (const size of sizes) {

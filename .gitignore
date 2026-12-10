@@ -9,3 +9,4 @@ public/zxing_reader.wasm
 # Test photos and reports: photos can show screen contents and location data
 photos/
 reports/
+certificates/

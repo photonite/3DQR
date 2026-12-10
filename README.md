@@ -9,6 +9,7 @@ Requires Node.js 22.12 or later.
 ```sh
 npm install
 npm run dev        # http://localhost:3000
+npm run dev:phone  # HTTPS on the local network, for scanning with a phone
 ```
 
 Other commands:
@@ -30,6 +31,19 @@ Encoding and decoding run in the browser. Nothing you enter or upload is sent an
 4. If the markers are not found or reading fails, click the center of each: top left, top right, bottom right, bottom left, as seen with the color strip at the top. "Start over" clears the marks.
 
 Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.
+
+## Scanning with a phone
+
+Browsers open a camera only on `localhost` or over HTTPS. To scan with a phone on the same Wi-Fi:
+
+1. Stop `npm run dev` if it is running, then run `npm run dev:phone`.
+2. On the phone, open the `https://` address it prints. The certificate is self-signed, so the browser warns once: choose "Advanced", then proceed.
+3. Tap "Scan with camera" and allow access. If the browser never asks, check that the browser app has the camera permission in the phone's settings.
+4. Point the camera at a code on another screen, with all four corner markers in the picture, and hold steady.
+
+While `dev:phone` runs, anyone on the network can open the app. The certificate is kept in `certificates/`, which git ignores. If the machine has several network addresses, set `PHONE_HOST` to the one to use.
+
+Each video frame is read on its own, so a code has to be readable in a single frame. On one Android phone, codes of up to 89 modules (about 1,600 bytes at error correction M) were read from a screen in 0.5 to 7 seconds.
 
 ## Color photo test
 
@@ -76,7 +90,7 @@ PNG files in the earlier 16-color format (version 1) still open; photos of them 
 ## Current limits
 
 - All four corner markers must be in the picture. Many dark squares around the code can keep them from being found.
-- There is no live camera.
+- Scanning with a phone needs the development server; the production server has no HTTPS.
 - Photo reading has been designed around a screen. Printed codes are untested.
 - The UI generates codes from text only. The codec in `lib/color-qr` accepts any bytes.
 - Data is neither compressed nor encrypted.

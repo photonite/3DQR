@@ -8,6 +8,10 @@ textarea { box-sizing: border-box; width: 100%; }
 figure { margin: 1rem 0; }
 img { display: block; width: 100%; image-rendering: pixelated; margin-bottom: 0.5rem; }
 canvas { display: block; margin: 1rem 0; }
+.viewfinder { position: relative; margin-top: 1rem; }
+.viewfinder[hidden] { display: none; }
+.preview { display: block; width: 100%; height: auto; background: #000; }
+.viewfinder svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #ff00aa; }
 .wide { position: relative; left: 50%; transform: translateX(-50%); }
 .chart { width: min(95vw, 95vh); image-rendering: pixelated; }
 .photo { width: 95vw; cursor: crosshair; }

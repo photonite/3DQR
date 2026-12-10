@@ -6,6 +6,8 @@
   "scripts": {
     "predev": "node scripts/copy-wasm.mjs",
     "dev": "next dev",
+    "predev:phone": "node scripts/copy-wasm.mjs",
+    "dev:phone": "node scripts/dev-phone.mjs",
     "prebuild": "node scripts/copy-wasm.mjs",
     "build": "next build",
     "start": "next start",

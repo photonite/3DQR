@@ -33,7 +33,9 @@ a { color: var(--accent); }
 .hidden-text, legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Frame */
-header, main, footer { max-width: var(--frame, 40rem); margin: 0 auto; }
+body { display: flex; flex-direction: column; min-height: 100dvh; }
+header, main { width: 100%; max-width: var(--frame, 40rem); margin: 0 auto; }
+main { padding-bottom: 2rem; }
 /* Room for an uploaded image and its result side by side (see .upload-body). On every page,
    so that nothing changes width when moving between them. */
 @media (min-width: 60rem) {
@@ -72,8 +74,26 @@ nav svg, .theme svg, .stop svg { width: 1.25rem; height: 1.25rem; fill: none; st
 .theme label:has(:checked) { background: var(--accent); color: var(--on-accent); }
 .theme label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
 .theme input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-footer { padding: 2rem 0; color: var(--muted); font-size: 0.875rem; text-align: center; }
+/* Across the whole screen, out past the body's padding, and at the bottom of a short page. */
+footer { margin: auto -1rem 0; padding: 0.75rem 1.5rem; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.875rem; text-align: center; }
 footer p { margin: 0.25rem 0; }
+footer strong { color: var(--text); font-weight: 600; }
+footer p > a { color: inherit; text-underline-offset: 3px; }
+footer p > a:hover { color: var(--text); }
+.flask { width: 1.1rem; height: 1.1rem; margin-right: 0.5rem; vertical-align: -0.2rem; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.author { display: flex; flex-shrink: 0; justify-content: center; align-items: center; white-space: nowrap; }
+.author a { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: 0.5rem; color: var(--muted); }
+.author a:first-of-type { margin-left: 0.5rem; }
+.author a:hover { color: var(--text); }
+.author svg { width: 1.1rem; height: 1.1rem; fill: currentColor; }
+/* Larger than the icon, for a finger. */
+@media (pointer: coarse) {
+  .author a { width: 2.75rem; height: 2.75rem; }
+}
+/* About the app on the left and its author on the right, where both fit; stacked on narrower screens. */
+@media (min-width: 48rem) {
+  footer { display: flex; justify-content: space-between; align-items: center; gap: 1.5rem; text-align: left; }
+}
 
 @media (max-width: 40rem) {
   nav {

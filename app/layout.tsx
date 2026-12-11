@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import Footer from "./Footer";
 import Nav from "./Nav";
 import ThemeSwitch, { THEME_SCRIPT } from "./ThemeSwitch";
 import "./globals.css";
@@ -29,12 +30,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <ThemeSwitch />
         </header>
         {children}
-        <footer>
-          <p>8-color QR codes. Everything is processed in your browser.</p>
-          <p>
-            <Link href="/photo-test">Color photo test</Link>: which colors survive a camera?
-          </p>
-        </footer>
+        <Footer />
       </body>
     </html>
   );

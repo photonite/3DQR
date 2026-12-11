@@ -6,7 +6,7 @@ export type PaletteColors = readonly (readonly [number, number, number])[];
 
 export const MARKER = 0.04;
 export const GRID = { x: 0.07, y: 0.11, side: 0.86 };
-export const STRIP = { x: 0.08, y: 0.03, width: 0.84, height: 0.06 };
+export const STRIP = { x: GRID.x, y: 0.03, width: GRID.side, height: 0.06 };
 
 /** Default pixels between marker centers, and around them. */
 export const UNIT_PIXELS = 1000;
@@ -24,10 +24,19 @@ export interface Pixels {
 }
 
 /** Color index at a chart position, or undefined for the white background. */
-function colorAt(cells: ArrayLike<number>, size: number, colors: number, u: number, v: number): number | undefined {
-  for (const cx of [0, 1]) {
-    for (const cy of [0, 1]) {
-      if (Math.abs(u - cx) <= MARKER / 2 && Math.abs(v - cy) <= MARKER / 2) return colors - 1;
+function colorAt(
+  cells: ArrayLike<number>,
+  size: number,
+  colors: number,
+  u: number,
+  v: number,
+  markers = true,
+): number | undefined {
+  if (markers) {
+    for (const cx of [0, 1]) {
+      for (const cy of [0, 1]) {
+        if (Math.abs(u - cx) <= MARKER / 2 && Math.abs(v - cy) <= MARKER / 2) return colors - 1;
+      }
     }
   }
   if (u >= STRIP.x && u < STRIP.x + STRIP.width && v >= STRIP.y && v < STRIP.y + STRIP.height) {
@@ -56,4 +65,29 @@ export function renderLayout(palette: PaletteColors, size: number, cells: ArrayL
     }
   }
   return { data, width, height: width };
+}
+
+/** The part of the chart that a code image shows, in chart coordinates. */
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * Draws only the part of the chart inside `box`, with the strip and the grid but no corner
+ * markers. `unit` is the pixels per chart unit.
+ */
+export function renderBox(palette: PaletteColors, size: number, cells: ArrayLike<number>, box: Box, unit: number): Pixels {
+  const width = Math.round((box.right - box.left) * unit);
+  const height = Math.round((box.bottom - box.top) * unit);
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const color = colorAt(cells, size, palette.length, box.left + (x + 0.5) / unit, box.top + (y + 0.5) / unit, false);
+      if (color !== undefined) data.set(palette[color], (y * width + x) * 4);
+    }
+  }
+  return { data, width, height };
 }

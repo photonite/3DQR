@@ -1,16 +1,33 @@
 import QRCode from "qrcode";
-import { GRID, renderLayout, type Pixels } from "../vision/layout";
+import { GRID, renderBox, STRIP, type Box, type Pixels } from "../vision/layout";
 import { DEFAULT_LEVEL, frame, split, type Level } from "./format";
 import { PALETTE_8 } from "./palette";
 import type { Packed } from "./payload";
 
 export const MIN_MODULE_PIXELS = 8;
+/** The white kept around the grid, in squares: half of the four the QR standard names, for a larger grid on the screen. */
+const QUIET_ZONE = 2;
 
 export type RGBAImage = Pixels;
 
 export interface Code extends RGBAImage {
   /** Squares per side. */
   modules: number;
+  /** The part of the chart the image shows, and its pixels per chart unit. */
+  box: Box;
+  unit: number;
+}
+
+/**
+ * Only the strip, the grid and a margin: no corner markers, and nothing beyond that. With
+ * `unit` set so that a square is a whole number of pixels, the edges of the grid fall on pixel
+ * edges, so that every square, and every line of a finder pattern, has the same width.
+ */
+export function codeBox(modules: number, unit: number): Box {
+  const quiet = (QUIET_ZONE * GRID.side) / modules;
+  // The grid's top edge, in whole pixels from the top of the image.
+  const above = Math.round((GRID.y - STRIP.y + quiet) * unit);
+  return { left: GRID.x - quiet, right: GRID.x + GRID.side + quiet, top: GRID.y - above / unit, bottom: GRID.y + GRID.side + quiet };
 }
 
 /** Makes the image of a code from content packed by `pack`. */
@@ -29,7 +46,9 @@ export function renderFrame(framed: Uint8Array, level: Level): Code {
   for (let i = 0; i < cells.length; i++) {
     cells[i] = layers.reduce((v, layer, bit) => v | (layer.get(Math.floor(i / modules), i % modules) ? 1 << bit : 0), 0);
   }
-  // Large codes get a larger image, so that a module stays at least 8 pixels.
-  const unit = 25 * Math.ceil(Math.max(1000, (modules * MIN_MODULE_PIXELS) / GRID.side) / 25);
-  return { ...renderLayout(PALETTE_8, modules, cells, unit), modules };
+  // About 1000 pixels across, but a module of at least 8 pixels, and of a whole number of them.
+  const pixels = Math.max(MIN_MODULE_PIXELS, Math.round((1000 * GRID.side) / modules));
+  const unit = (pixels * modules) / GRID.side;
+  const box = codeBox(modules, unit);
+  return { ...renderBox(PALETTE_8, modules, cells, box, unit), modules, box, unit };
 }

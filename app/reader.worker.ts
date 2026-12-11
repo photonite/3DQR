@@ -3,13 +3,13 @@
 import "./decoder";
 import { noLayers, readChannels } from "../lib/color-qr/channels";
 import { decode } from "../lib/color-qr/decode";
-import { detectMarkers } from "../lib/color-qr/detect";
 import { ColorQRError } from "../lib/color-qr/format";
+import { locateByFinders } from "../lib/color-qr/locate";
 import { readFromCorners } from "../lib/color-qr/read";
 import type { Pixels } from "../lib/vision/layout";
 import type { Frame, Measured, Reader, Reply, Request } from "./reader";
 
-/** After this many frames in a row without markers, the layers read so far are forgotten. */
+/** After this many frames in a row without a code, the layers read so far are forgotten. */
 const LOST_FRAMES = 10;
 /** Every so often a frame the channels could not read is given to the older reader, which copes with other cases. */
 const FALLBACK_EVERY = 8;
@@ -21,7 +21,7 @@ let scanning = { session: 0, held: noLayers(), lost: 0, tried: 0 };
 /** Looks for a code in a camera frame. Not reading it is normal. */
 async function scan(image: Pixels, session: number): Promise<Frame> {
   if (scanning.session !== session) scanning = { session, held: noLayers(), lost: 0, tried: 0 };
-  const corners = detectMarkers(image);
+  const corners = await locateByFinders(image);
   if (!corners) {
     if (++scanning.lost >= LOST_FRAMES) scanning.held.fill(undefined);
     return {};
@@ -31,7 +31,7 @@ async function scan(image: Pixels, session: number): Promise<Frame> {
     const { content } = await readChannels(image, corners, scanning.held);
     if (content) return { corners, content };
     if (++scanning.tried % FALLBACK_EVERY !== 0) return { corners };
-    return { corners, content: await readFromCorners(image, corners, { sizes: FALLBACK_SIZES }) };
+    return { corners, content: await readFromCorners(image, corners, { sizes: FALLBACK_SIZES, refine: false }) };
   } catch (e) {
     if (!(e instanceof ColorQRError)) throw e;
     return { corners };
@@ -45,9 +45,9 @@ let testing = { run: 0, marked: 0, held: noLayers() };
 async function measure(image: Pixels, reader: Reader, run: number): Promise<Measured> {
   if (testing.run !== run) testing = { run, marked: 0, held: noLayers() };
   let start = performance.now();
-  const corners = detectMarkers(image);
+  const corners = await locateByFinders(image);
   const findTime = performance.now() - start;
-  const result = { markers: !!corners, read: false, layers: 0, findTime, readTime: 0 };
+  const result = { located: !!corners, read: false, layers: 0, findTime, readTime: 0 };
   if (!corners) return result;
 
   start = performance.now();
@@ -57,8 +57,8 @@ async function measure(image: Pixels, reader: Reader, run: number): Promise<Meas
       result.read = !!content;
       result.layers = read;
     } else {
-      // The scanner's own choice of effort: all sizes on every fifth frame with markers.
-      await readFromCorners(image, corners, { sizes: testing.marked++ % 5 === 4 ? undefined : 2 });
+      // The scanner's own choice of effort: all sizes on every fifth frame with a code.
+      await readFromCorners(image, corners, { sizes: testing.marked++ % 5 === 4 ? undefined : 2, refine: false });
       result.read = true;
     }
   } catch (e) {
@@ -72,8 +72,7 @@ function work({ task }: Request): Promise<unknown> | unknown {
   if (task.name === "measure") return measure(task.image, task.reader, task.run);
   if (task.name === "scan") return scan(task.image, task.session);
   if (task.name === "decode") return decode(task.image);
-  if (task.name === "detect") return detectMarkers(task.image);
-  return readFromCorners(task.image, task.corners);
+  return locateByFinders(task.image);
 }
 
 self.onmessage = async ({ data: request }: MessageEvent<Request>) => {

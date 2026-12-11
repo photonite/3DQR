@@ -5,4 +5,4 @@ export * from "./format";
 export * from "./payload";
 export * from "./palette";
 export * from "./read";
-export * from "./detect";
+export * from "./locate";

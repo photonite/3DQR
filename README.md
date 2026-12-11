@@ -55,9 +55,8 @@ Encryption is AES-256-GCM with a key derived by PBKDF2-SHA-256 (600,000 rounds),
 ## Reading a code from a photo
 
 1. Create a code and show it on a screen with "Full screen".
-2. Photograph it with all four black corner markers in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
-3. Upload the photo on the home page, under "Upload an image". The four markers are found and the code is read, whichever way up the photo is. The photo is shown whole, with the result beside it on a wide screen.
-4. If the markers are not found or reading fails, click the center of each: top left, top right, bottom right, bottom left, as seen with the color strip at the top. "Start over" clears the marks.
+2. Photograph it with the whole code and the color strip above it in the picture, filling as much of the frame as possible. Save as JPEG or PNG without shrinking it.
+3. Upload the photo on the home page, under "Upload an image". The code is found by its three square corner patterns and read, whichever way up the photo is. The photo is shown whole, with the result beside it on a wide screen. If reading fails, the photo stays with an error; try a sharper one.
 
 Codes with up to 57 modules per side (630 bytes at error correction M) are the target. A screen's curve is followed up to a drift of about one module. Printed codes are untested.
 
@@ -68,14 +67,14 @@ Browsers open a camera only on `localhost` or over HTTPS. To scan with a phone o
 1. Stop `npm run dev` if it is running, then run `npm run dev:phone`.
 2. On the phone, open the `https://` address it prints. The certificate is self-signed, so the browser warns once: choose "Advanced", then proceed.
 3. Tap "Scan with camera" and allow access. If the browser never asks, check that the browser app has the camera permission in the phone's settings.
-4. Point the camera at a code on another screen, with all four corner markers in the picture, and hold steady.
+4. Point the camera at a code on another screen, with the whole code and the strip above it in the picture, and hold steady.
 5. The result appears over the page, to copy or to scan again.
 
 On a phone the camera picture fills the screen, with the browser's bars hidden where the browser can do that (iPhone Safari cannot). Its edges are cut off to fit, but the whole frame is read. Close it with the button at the top or the phone's back action.
 
 While `dev:phone` runs, anyone on the network can open the app. The certificate is kept in `certificates/`, which git ignores. If the machine has several network addresses, set `PHONE_HOST` to the one to use.
 
-The camera is asked for 1440p. Each frame is cut into its three color channels, each read as a black-and-white QR code by the decoder after the colors are corrected against the code's color strip; layers read in one frame are kept for the next, so a code can be put together from several frames. A frame that cannot be read is left behind within about 0.1 s, and every eighth frame with markers is also tried by the older reader, which reads each square on its own.
+The camera is asked for 1440p. Each frame is cut into its three color channels, each read as a black-and-white QR code by the decoder after the colors are corrected against the code's color strip; layers read in one frame are kept for the next, so a code can be put together from several frames. A frame that cannot be read is left behind within about 0.1 s, and every eighth frame with a located code is also tried by the older reader, which reads each square on its own.
 
 On one Android phone (Brave, development build), a code of 121 modules (about 3,000 bytes at error correction M) was read in about 1.7 seconds and about two frames in a second were read. Codes of 169 modules were not read at all.
 
@@ -108,9 +107,9 @@ The report compares reading methods side by side:
 
 No method uses the chart's expected colors. "Damaged codewords" estimates how much damage the worst of the stacked QR codes would take, to compare with what error correction can recover. A black and white code of 57 squares holds 271 bytes; to beat that, 16 colors must work at 33 squares or more, and 8 colors at 41 or more.
 
-## Format (version 3)
+## Format (version 4)
 
-Three ordinary QR codes of the same version and error correction level are stacked. A module's value is `layer0 + 2*layer1 + 4*layer2` (dark = 1) and picks one of white, yellow, cyan, lime, magenta, red, blue or black ([lib/color-qr/palette.ts](lib/color-qr/palette.ts)). Where the layers agree, as in the finder patterns, the result is black and white. The image also carries a strip of the 8 colors, which the reader compares against, and four corner markers.
+Three ordinary QR codes of the same version and error correction level are stacked. A module's value is `layer0 + 2*layer1 + 4*layer2` (dark = 1) and picks one of white, yellow, cyan, lime, magenta, red, blue or black ([lib/color-qr/palette.ts](lib/color-qr/palette.ts)). Where the layers agree, as in the finder patterns, the result is black and white. The image also carries a strip of the 8 colors, which the reader compares against, above the grid. There are no corner markers: the reader finds the code by the finder patterns of its layers, and the white around the grid is only 2 squares wide (the QR standard names 4, and the decoder copes with less), so the grid takes most of the picture (about 97% of its width at 121 squares). Codes of versions 2 and 3, which have four corner markers, are found the same way and the markers are ignored.
 
 The data is framed as `"CQ"`, format version (1 byte), flags (1 byte: 1 = compressed with deflate, 2 = a file), length (2 bytes), CRC-32 (4 bytes), stored bytes. For a file, the content before compression is the name's length (1 byte), the name in UTF-8 and the file. The frame is zero-padded to a multiple of 3 and split into three equal parts, one per layer.
 
@@ -121,11 +120,11 @@ The data is framed as `"CQ"`, format version (1 byte), flags (1 byte: 1 = compre
 | Q | 4,979 bytes |
 | H | 3,809 bytes |
 
-Codes of version 2, the same without compression and files, still open and scan. PNG files in the earlier 16-color format (version 1) still open; photos of them cannot be read.
+Codes of versions 2 and 3 (version 2 has no compression and files) still open and scan. PNG files in the earlier 16-color format (version 1) still open; photos of them cannot be read.
 
 ## Current limits
 
-- All four corner markers must be in the picture. Many dark squares around the code can keep them from being found.
+- The whole code and the strip above it must be in the picture, and the three square corner patterns must be seen. There is no way to mark corners by hand.
 - Scanning with a phone needs the development server; the production server has no HTTPS.
 - Photo reading has been designed around a screen. Printed codes are untested.
 - A code holds one file at most; there are no folders or multi-code sequences.

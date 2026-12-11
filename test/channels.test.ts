@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { noLayers, readChannels } from "../lib/color-qr/channels";
-import { detectMarkers } from "../lib/color-qr/detect";
+import { locateByFinders } from "../lib/color-qr/locate";
 import { encode } from "../lib/color-qr/encode";
 import { pack } from "../lib/color-qr/payload";
 import { GRID, type Pixels } from "../lib/vision/layout";
@@ -26,7 +26,7 @@ function bleed(image: Pixels): Pixels {
 
 async function shot(content: Uint8Array, options: Shot = { blur: 1, noise: 8 }) {
   const image = bleed(photograph(encode(await pack({ data: content })), options).image);
-  return { image, corners: detectMarkers(image)! };
+  return { image, corners: (await locateByFinders(image))! };
 }
 
 /** The same picture with one channel of the squares flat, so that its layer cannot be read. The strip is left. */

@@ -75,9 +75,9 @@ function boxBlur({ data, width, height }: Pixels, radius: number): Pixels {
 const kinds = PALETTE_SIZES.flatMap((colors) => CHART_SIZES.map((size) => [size, colors] as const));
 
 describe("chart", () => {
-  test("rendered pixels are unchanged by sharing the layout code", () => {
+  test("rendered pixels are pinned, so that a change to the layout is a decision", () => {
     const fingerprint = (size: 25 | 41 | 97, colors: 16 | 8) => crc32(new Uint8Array(renderChart(size, colors).data.buffer));
-    expect([fingerprint(25, 16), fingerprint(97, 8), fingerprint(41, 8)]).toEqual([3247618603, 742631357, 101437277]);
+    expect([fingerprint(25, 16), fingerprint(97, 8), fingerprint(41, 8)]).toEqual([2165934756, 3747549512, 4111956392]);
   });
 
   test("16-color charts of the first sizes are unchanged", () => {

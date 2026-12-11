@@ -4,6 +4,8 @@ import { ColorQRError, V1_LAYERS, unframe } from "./format";
 import { readLayer } from "./layers";
 import { nearestIndex } from "./palette";
 import { unpack, type Outcome } from "./payload";
+import { readChannels } from "./channels";
+import { locateByFinders } from "./locate";
 import { readFromCorners } from "./read";
 import type { Corners } from "../vision/sampling";
 
@@ -54,10 +56,21 @@ async function decodeVersion1({ data, width, height }: Pixels): Promise<Outcome>
 
 /** Decodes an image as it was generated, in any format version. */
 export async function decode(image: Pixels): Promise<Outcome> {
-  const corners = exactCorners(image);
+  const exact = exactCorners(image);
+  if (exact) {
+    try {
+      return await readFromCorners(image, exact);
+    } catch (e) {
+      if (!(e instanceof ColorQRError) || e.code !== "UNREADABLE") throw e;
+    }
+  }
+  // Any other image is found by the finder patterns of its code.
+  const corners = await locateByFinders(image);
   if (corners) {
     try {
-      return await readFromCorners(image, corners);
+      const { content } = await readChannels(image, corners);
+      if (content) return content;
+      return await readFromCorners(image, corners, { refine: false });
     } catch (e) {
       if (!(e instanceof ColorQRError) || e.code !== "UNREADABLE") throw e;
     }

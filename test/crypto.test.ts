@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   attempt,
   decode,
-  detectMarkers,
+  locateByFinders,
   encode,
   ENCRYPTION_OVERHEAD,
   FLAG_COMPRESSED,
@@ -43,7 +43,7 @@ describe("password encryption", () => {
 
   test("a photo gives a locked result", async () => {
     const { image } = photograph(encode(await pack(text, "pw")));
-    const read = await readFromCorners(image, detectMarkers(image)!);
+    const read = await readFromCorners(image, (await locateByFinders(image))!, { refine: false });
     expect(await unlock(locked(read), "pw")).toEqual(text);
   });
 

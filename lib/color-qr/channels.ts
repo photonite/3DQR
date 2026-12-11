@@ -1,9 +1,9 @@
-// Reads a version 2 or 3 code one camera channel at a time. Yellow, cyan and magenta each
+// Reads a code of any version one camera channel at a time. Yellow, cyan and magenta each
 // carry one layer and each darkens one channel, so once the colors are corrected a channel
 // is an ordinary black-and-white QR code, which the decoder reads by its own patterns.
 
 import { readBarcodes } from "zxing-wasm/reader";
-import { STRIP, type Pixels, type Rgb } from "../vision/layout";
+import { GRID, STRIP, type Pixels, type Rgb } from "../vision/layout";
 import { homography, sampleRect, UNIT_CORNERS, type Corners } from "../vision/sampling";
 import { ColorQRError, LAYERS, unframe } from "./format";
 import { PALETTE_8 } from "./palette";
@@ -11,7 +11,7 @@ import { unpack, type Outcome } from "./payload";
 
 /** The channel of each layer: blue for the yellow one, red for cyan, green for magenta. */
 const CHANNEL = [2, 0, 1];
-/** Room kept around the markers when the picture is cut down to the code, as a share of it. */
+/** Room kept around the strip and the grid when the picture is cut down to the code, as a share of it. */
 const AROUND = 0.05;
 
 /** The layers of one code read so far. Kept between frames of a scan. */
@@ -44,18 +44,27 @@ function correction(image: Pixels, corners: Corners): number[][] | undefined {
   return [0, 1, 2].map((c) => rows.map((row, i) => row[4 + c] / row[i]));
 }
 
-/** The part of the picture that holds the code. */
+/** The part of the picture that holds the strip and the grid, with room around it. */
 function around(image: Pixels, corners: Corners) {
-  const xs = corners.map((p) => p.x);
-  const ys = corners.map((p) => p.y);
+  const map = homography(UNIT_CORNERS, corners);
+  const top = STRIP.y;
+  const bottom = GRID.y + GRID.side;
+  const edge = [
+    { x: GRID.x, y: top },
+    { x: GRID.x + GRID.side, y: top },
+    { x: GRID.x + GRID.side, y: bottom },
+    { x: GRID.x, y: bottom },
+  ].map(map);
+  const xs = edge.map((p) => p.x);
+  const ys = edge.map((p) => p.y);
   const margin = AROUND * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
   const left = Math.max(0, Math.floor(Math.min(...xs) - margin));
-  const top = Math.max(0, Math.floor(Math.min(...ys) - margin));
+  const upper = Math.max(0, Math.floor(Math.min(...ys) - margin));
   return {
     left,
-    top,
+    top: upper,
     width: Math.min(image.width, Math.ceil(Math.max(...xs) + margin)) - left,
-    height: Math.min(image.height, Math.ceil(Math.max(...ys) + margin)) - top,
+    height: Math.min(image.height, Math.ceil(Math.max(...ys) + margin)) - upper,
   };
 }
 

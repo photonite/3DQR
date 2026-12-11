@@ -28,24 +28,20 @@ The UI SHALL show the original size of the text or file in bytes, and its stored
 - **WHEN** the content is stored compressed
 - **THEN** both the original and the smaller stored size are shown
 
-### Requirement: Read an uploaded image
-The UI SHALL decode a PNG or JPEG chosen by the user and show the recovered content. A photo SHALL be read without help when its markers are found. When they are not found or the reading fails, the UI SHALL show the photo and ask the user to mark the four corner markers.
+### Requirement: Read an uploaded image without marking
+The UI SHALL decode a PNG or JPEG chosen by the user and show the recovered content. A photo SHALL be read without help. When the reading fails, the UI SHALL show the photo and an error that suggests a sharper photo, and MUST NOT ask the user to mark corners.
 
 #### Scenario: Valid code
 - **WHEN** the user uploads a PNG produced by the generator
-- **THEN** the original content is shown without any marking
-
-#### Scenario: Photo
-- **WHEN** the user uploads a photo of a code and its markers are found
-- **THEN** the original content is shown without any marking, and the photo shows where the markers were found
-
-#### Scenario: Manual marking
-- **WHEN** the markers are not found and the user marks them
 - **THEN** the original content is shown
 
-#### Scenario: Marking again
-- **WHEN** reading a marked photo fails or the user chooses to start over
-- **THEN** the marks are cleared and can be placed again without uploading the photo again
+#### Scenario: Photo
+- **WHEN** the user uploads a photo of a code
+- **THEN** the original content is shown without any marking
+
+#### Scenario: Photo that cannot be read
+- **WHEN** the user uploads a photo that cannot be read
+- **THEN** the photo is shown with an error, and no marking is asked for
 
 #### Scenario: Unreadable image
 - **WHEN** the user uploads a file that is not a PNG or JPEG
@@ -191,7 +187,7 @@ The UI SHALL say that a code may be hard to scan with a camera when it has more 
 - **WHEN** a generated code has 89 squares per side or fewer
 - **THEN** no warning is shown
 
-### Requirement: Show the uploaded image
+### Requirement: Show the whole uploaded image
 The UI SHALL show the image the user uploaded, whole, no wider than its space and no taller than the window.
 
 #### Scenario: Generated PNG
@@ -201,10 +197,6 @@ The UI SHALL show the image the user uploaded, whole, no wider than its space an
 #### Scenario: Large photo
 - **WHEN** the user uploads a photo larger than the window
 - **THEN** the whole photo is visible without scrolling it sideways, and it is no taller than the window
-
-#### Scenario: Marking on the scaled image
-- **WHEN** the user marks the four corner markers on the scaled photo
-- **THEN** the original content is shown
 
 #### Scenario: Another file
 - **WHEN** the user uploads another file

@@ -42,7 +42,7 @@ const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.le
 const ms = (values: number[]) => (values.length ? `${Math.round(median(values))} ms` : "-");
 
 function summary({ reader, camera, side, code, picture, frames, seconds, first }: Run) {
-  const marked = frames.filter((f) => f.markers);
+  const marked = frames.filter((f) => f.located);
   const read = marked.filter((f) => f.read);
   const failed = marked.filter((f) => !f.read);
   return {
@@ -51,12 +51,12 @@ function summary({ reader, camera, side, code, picture, frames, seconds, first }
     "Camera asked": camera,
     Picture: `${picture}${side ? `, reduced to ${side}` : ""}`,
     Frames: `${frames.length} in ${seconds.toFixed(1)} s`,
-    "With markers": String(marked.length),
+    "Code located": String(marked.length),
     Read: String(read.length),
     "Partly read": reader === "channels" ? String(failed.filter((f) => f.layers > 0).length) : "-",
     "First read after": first === undefined ? "never" : `${first.toFixed(1)} s`,
     "Grab a frame": ms(frames.map((f) => f.grabTime)),
-    "Find markers": ms(frames.map((f) => f.findTime)),
+    "Locate": ms(frames.map((f) => f.findTime)),
     "Read, success": ms(read.map((f) => f.readTime)),
     "Read, failure": ms(failed.map((f) => f.readTime)),
   };
@@ -170,7 +170,7 @@ export default function ScanTest() {
       if (measured.read) run.first ??= (performance.now() - began) / 1000;
       const read = run.frames.filter((f) => f.read).length;
       setLive(
-        `${run.frames.length} frames, ${read} read. Last: ${measured.markers ? "markers" : "no markers"}, ` +
+        `${run.frames.length} frames, ${read} read. Last: ${measured.located ? "located" : "not located"}, ` +
           `${Math.round(grabTime + measured.findTime + measured.readTime)} ms`,
       );
     }

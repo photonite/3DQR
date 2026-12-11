@@ -1,16 +1,15 @@
 import { describe, expect, test } from "vitest";
-import { encode, MIN_MODULE_PIXELS, PALETTE_8, type RGBAImage } from "../lib/color-qr";
-import { GRID, MARGIN_PIXELS, STRIP, UNIT_PIXELS } from "../lib/vision/layout";
+import { encode, MIN_MODULE_PIXELS, PALETTE_8, type Code } from "../lib/color-qr";
+import { GRID, STRIP } from "../lib/vision/layout";
 import { randomBytes } from "./helpers";
 
 // Random bytes do not compress, so they are stored as they are.
 const codeOf = (bytes: number, level?: "M") => encode({ flags: 0, stored: randomBytes(bytes), size: bytes }, level);
 
 /** Color of the pixel at a chart position. */
-function at({ data, width }: RGBAImage, u: number, v: number) {
-  const unit = width / (1 + (2 * MARGIN_PIXELS) / UNIT_PIXELS);
-  const x = Math.floor(unit * (MARGIN_PIXELS / UNIT_PIXELS + u));
-  const y = Math.floor(unit * (MARGIN_PIXELS / UNIT_PIXELS + v));
+function at({ data, width, box, unit }: Code, u: number, v: number) {
+  const x = Math.floor((u - box.left) * unit);
+  const y = Math.floor((v - box.top) * unit);
   return Array.from(data.slice((y * width + x) * 4, (y * width + x) * 4 + 3)).join();
 }
 
@@ -40,14 +39,24 @@ describe.each([[20, 21], [3000, 121], [6983, 177]])("%i bytes", (bytes, modules)
     }
   });
 
-  test("markers and strip are at the same relative places, apart from the code", () => {
-    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) expect(at(image, u, v)).toBe("0,0,0");
+  test("the strip is at the same place relative to the grid, with white around the code", () => {
     PALETTE_8.forEach((color, i) => {
       expect(at(image, STRIP.x + ((i + 0.5) * STRIP.width) / 8, STRIP.y + STRIP.height / 2)).toBe(color.join());
     });
-    // White between the code and the strip and markers.
+    // White between the strip and the grid, and in the quiet zone on the other three sides.
+    const quiet = (2 * GRID.side) / modules;
     for (let t = 0.1; t < 0.9; t += 0.05) {
-      for (const [u, v] of [[t, 0.1], [0.045, t], [0.955, t], [t, 0.99]]) expect(at(image, u, v)).toBe("255,255,255");
+      for (const [u, v] of [[t, 0.1], [GRID.x - quiet / 2, t], [GRID.x + GRID.side + quiet / 2, t], [t, GRID.y + GRID.side + quiet / 2]]) {
+        expect(at(image, u, v)).toBe("255,255,255");
+      }
+    }
+  });
+
+  test("has no corner markers: the image ends before their places", () => {
+    // Where a marker would be, a small code shows white and a large one is not shown at all.
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      const shown = u >= image.box.left && u < image.box.right && v >= image.box.top && v < image.box.bottom;
+      if (shown) expect(at(image, u, v)).toBe("255,255,255");
     }
   });
 
@@ -56,7 +65,12 @@ describe.each([[20, 21], [3000, 121], [6983, 177]])("%i bytes", (bytes, modules)
   });
 
   test("a module is at least 8 pixels", () => {
-    const unit = image.width / (1 + (2 * MARGIN_PIXELS) / UNIT_PIXELS);
-    expect(unit * side).toBeGreaterThanOrEqual(MIN_MODULE_PIXELS);
+    expect(image.unit * side).toBeGreaterThanOrEqual(MIN_MODULE_PIXELS);
   });
+});
+
+test("the grid takes at least 90% of the width of a code of 121 squares", () => {
+  const image = codeOf(3000, "M");
+  expect(image.modules).toBe(121);
+  expect((GRID.side * image.unit) / image.width).toBeGreaterThanOrEqual(0.9);
 });

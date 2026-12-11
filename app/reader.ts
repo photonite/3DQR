@@ -7,8 +7,7 @@ import type { Corners } from "../lib/vision/sampling";
 
 export type Task =
   | { name: "decode"; image: Pixels }
-  | { name: "detect"; image: Pixels }
-  | { name: "read"; image: Pixels; corners: Corners }
+  | { name: "locate"; image: Pixels }
   | { name: "scan"; image: Pixels; session: number }
   | { name: "measure"; image: Pixels; reader: Reader; run: number };
 
@@ -17,7 +16,8 @@ export type Reader = "current" | "channels";
 
 /** How one frame went in the scan test. Times are in milliseconds. Nothing of the content. */
 export interface Measured {
-  markers: boolean;
+  /** Whether the code was found in the frame. */
+  located: boolean;
   read: boolean;
   /** Layers the channel reader got from this frame. */
   layers: number;
@@ -95,11 +95,9 @@ const run = createReader();
 const track = createReader();
 
 export const decodeImage = (image: Pixels) => run<Outcome>({ name: "decode", image });
-export const findMarkers = (image: Pixels) => run<Corners | undefined>({ name: "detect", image });
 /** `session` tells the reader which scan the frame belongs to, so that it forgets the layers of an earlier one. */
 export const scanFrame = (image: Pixels, session: number) => run<Frame>({ name: "scan", image, session }, [image.data.buffer]);
-export const readMarked = (image: Pixels, corners: Corners) => run<Outcome>({ name: "read", image, corners });
 export const measureFrame = (image: Pixels, reader: Reader, id: number) =>
   run<Measured>({ name: "measure", image, reader, run: id }, [image.data.buffer]);
-/** Only finds the markers, while the other reader may be busy reading. */
-export const trackMarkers = (image: Pixels) => track<Corners | undefined>({ name: "detect", image }, [image.data.buffer]);
+/** Only finds the code, while the other reader may be busy reading. */
+export const trackCode = (image: Pixels) => track<Corners | undefined>({ name: "locate", image }, [image.data.buffer]);

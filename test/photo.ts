@@ -1,6 +1,6 @@
 // Synthetic photos of a generated image.
 
-import { MARGIN_PIXELS, UNIT_PIXELS, type Pixels, type Point } from "../lib/vision/layout";
+import { MARGIN_PIXELS, UNIT_PIXELS, type Box, type Pixels, type Point } from "../lib/vision/layout";
 import { homography, type Corners } from "../lib/vision/sampling";
 import { randomBytes } from "./helpers";
 
@@ -25,10 +25,20 @@ export const curved = (pixels: number) => (u: number, v: number) => ({
   y: pixels * Math.sin(Math.PI * u) * (1 - v),
 });
 
-export function photograph(image: Pixels, { to = TILTED, bend, blur = 0, cast, noise = 0 }: Shot = {}) {
-  const near = (image.width * MARGIN_PIXELS) / (UNIT_PIXELS + 2 * MARGIN_PIXELS);
-  const far = image.width - near;
-  const exact: Corners = [{ x: near, y: near }, { x: far, y: near }, { x: far, y: far }, { x: near, y: far }];
+/** A generated image, and what it shows of the chart if that is not all of it with its margin. */
+export type Photographed = Pixels & { box?: Box; unit?: number };
+
+export function photograph(image: Photographed, { to = TILTED, bend, blur = 0, cast, noise = 0 }: Shot = {}) {
+  let exact: Corners;
+  if (image.box && image.unit) {
+    // Where the chart's four marker positions fall in the image, outside it if need be.
+    const at = (u: number, v: number) => ({ x: (u - image.box!.left) * image.unit!, y: (v - image.box!.top) * image.unit! });
+    exact = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+  } else {
+    const near = (image.width * MARGIN_PIXELS) / (UNIT_PIXELS + 2 * MARGIN_PIXELS);
+    const far = image.width - near;
+    exact = [{ x: near, y: near }, { x: far, y: near }, { x: far, y: far }, { x: near, y: far }];
+  }
   const unit: Corners = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
   const toUnit = homography(to, unit);
   const back = homography(to, exact);

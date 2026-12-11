@@ -12,7 +12,7 @@ const BOX: Corners = [{ x: 0, y: 0 }, { x: SIDE, y: 0 }, { x: SIDE, y: SIDE }, {
 interface Props {
   data: Uint8Array;
   type: string;
-  /** The code's markers in the camera frame, and the frame's size. */
+  /** The chart's marker places in the camera frame, as found from the code, and the frame's size. */
   found: { corners: Corners; width: number; height: number };
 }
 
@@ -29,7 +29,7 @@ export default function ImageOverlay({ data, type, found }: Props) {
     const left = (view.clientWidth - width * scale) / 2;
     const top = (view.clientHeight - height * scale) / 2;
     const screen = corners.map((p) => ({ x: left + p.x * scale, y: top + p.y * scale })) as unknown as Corners;
-    // From the markers to the corners of the square that holds the code's modules.
+    // From the chart's marker places to the corners of the square that holds the code's modules.
     const map = homography(UNIT_CORNERS, screen);
     const code = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) =>
       map({ x: GRID.x + u * GRID.side, y: GRID.y + v * GRID.side }),

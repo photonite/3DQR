@@ -1,4 +1,4 @@
-// Reads a version 2 or 3 code from the positions of its four corner markers.
+// Reads a code by sampling it, from the positions of the chart's four marker places.
 
 import { gridOffsets, refineCorners, unitLength } from "../vision/align";
 import { nearestOf, toLab } from "../vision/color";
@@ -93,17 +93,19 @@ async function decodeValues(values: number[], size: number) {
 export interface ReadOptions {
   /** Try only this many of the most likely code sizes, to give up sooner. */
   sizes?: number;
+  /** Move the corners onto their markers first. Off for corners that were found by the code's finder patterns. */
+  refine?: boolean;
 }
 
 export async function readFromCorners(image: Pixels, clicked: Corners, options: ReadOptions = {}): Promise<Outcome> {
   const unreadable = () =>
     new ColorQRError(
       "UNREADABLE",
-      "Could not read the code. Check that the markers are marked in the stated order, or take a sharper photo.",
+      "Could not read the code. Take a sharper photo.",
     );
   let map: Mapping;
   try {
-    map = homography(UNIT_CORNERS, refineCorners(image, clicked));
+    map = homography(UNIT_CORNERS, options.refine === false ? clicked : refineCorners(image, clicked));
   } catch {
     throw unreadable();
   }

@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import type { KeyCache } from "../lib/color-qr/crypto";
 import { attempt, type Content, type Opened } from "../lib/color-qr/payload";
 import { previewable, type ImageInfo } from "../lib/image";
-import type { Corners } from "../lib/vision/sampling";
+import { GRID } from "../lib/vision/layout";
+import { homography, UNIT_CORNERS, type Corners } from "../lib/vision/sampling";
 import Icon from "./Icon";
 import ImageOverlay from "./ImageOverlay";
 import { Download, unnamed } from "./Output";
 import ResultSheet from "./ResultSheet";
-import { scanFrame, trackMarkers, type Frame, type Job } from "./reader";
+import { scanFrame, trackCode, type Frame, type Job } from "./reader";
 
 /**
  * 1440p, preferably from the back of the device. A larger picture is dearer to take from the
@@ -30,11 +31,11 @@ const TOUCH = "(pointer: coarse)";
 
 /** Where the "Detect images" choice is kept. */
 const DETECT_KEY = "detect-images";
-/** Following a code needs only its markers: frames are reduced to this, which is much quicker. */
+/** Following a code needs only its position: frames are reduced to this, which is much quicker. */
 const TRACK_SIDE = 1920;
 /** How often the code under a preview is read again, as its content can change in place. */
 const REREAD_MS = 2000;
-/** Markers missed for no longer than this keep the preview in place. */
+/** A code missed for no longer than this keep the preview in place. */
 const LOST_MS = 300;
 /** Saving a file can end full screen by itself: that is not the user closing the scanner. */
 const DOWNLOAD_GRACE_MS = 2000;
@@ -181,7 +182,7 @@ export default function Scan({ password }: { password: string }) {
       // Counts and sizes only, to judge how scanning does on a given phone.
       if (frame.content || frames % 20 === 0) {
         const seconds = ((performance.now() - began) / 1000).toFixed(1);
-        console.info(`Scan ${frame.content ? "read a code" : "running"}: ${width}x${height}, ${frames} frames (${marked} with markers) in ${seconds}s`);
+        console.info(`Scan ${frame.content ? "read a code" : "running"}: ${width}x${height}, ${frames} frames (${marked} with the code located) in ${seconds}s`);
       }
       if (frame.content) {
         const opened = await attempt(frame.content, secret.current, keys.current);
@@ -200,7 +201,7 @@ export default function Scan({ password }: { password: string }) {
   }
 
   /**
-   * Keeps an image on its code: one loop follows the markers, another reads the code again
+   * Keeps an image on its code: one loop follows the code, another reads the code again
    * every so often, since a screen can change the code without moving it.
    */
   async function follow(mine: number, first: Preview, encrypted?: Uint8Array) {
@@ -223,7 +224,7 @@ export default function Scan({ password }: { password: string }) {
           continue;
         }
         const { width, height } = shot.pixels;
-        const job = trackMarkers(shot.pixels);
+        const job = trackCode(shot.pixels);
         following.current = job;
         const corners = await job.result;
         if (!going()) return;
@@ -411,7 +412,7 @@ export default function Scan({ password }: { password: string }) {
             aria-label="Camera picture"
           />
           {preview && found && <ImageOverlay data={preview.content.data} type={preview.image.type} found={found} />}
-          {found ? <Markers {...found} /> : !preview && <div className="aim" aria-hidden="true" />}
+          {found ? <Markers found={found.corners} width={found.width} height={found.height} /> : !preview && <div className="aim" aria-hidden="true" />}
           {!preview && <div className="scan-line" aria-hidden="true" />}
         </div>
         <div className="scanner-bar">
@@ -422,7 +423,7 @@ export default function Scan({ password }: { password: string }) {
                 <p id="scan-status">
                   {preview
                     ? found ? "Image found." : "Looking for the code…"
-                    : found ? "Markers found, reading…" : "Looking for a code…"}
+                    : found ? "Code found, reading…" : "Looking for a code…"}
                 </p>
               )}
               {size && !preview && <p id="camera-size">Camera: {size}</p>}
@@ -470,15 +471,20 @@ export default function Scan({ password }: { password: string }) {
 }
 
 /**
- * Brackets on the found markers, in the frame's own coordinates. "slice" scales the overlay
+ * Brackets on the corners of the found code, in the frame's own coordinates. "slice" scales the overlay
  * as "object-fit: cover" scales the picture, so the two stay lined up when it is cropped.
  */
-function Markers({ corners, width, height }: { corners: Corners; width: number; height: number }) {
+function Markers({ found, width, height }: { found: Corners; width: number; height: number }) {
   const side = Math.min(width, height) / 25;
+  // The corners of the code's squares, from the chart places the reader works with.
+  const map = homography(UNIT_CORNERS, found);
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([u, v]) =>
+    map({ x: GRID.x + u * GRID.side, y: GRID.y + v * GRID.side }),
+  );
   // The code's own tilt, so that the brackets turn with it.
   const tilt = (Math.atan2(corners[1].y - corners[0].y, corners[1].x - corners[0].x) * 180) / Math.PI;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" aria-label="Found markers">
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid slice" aria-label="Found code">
       {corners.map((p, i) => (
         // Moves are animated, turns are not: an angle passing 180 degrees would spin all the way round.
         <g key={i} className="marker" style={{ transform: `translate(${p.x}px, ${p.y}px)` }}>

@@ -2,14 +2,12 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type Ref } from "react";
 import { ColorQRError } from "../lib/color-qr/format";
-import { attempt, type Opened, type Outcome } from "../lib/color-qr/payload";
-import type { Point } from "../lib/vision/layout";
-import type { Corners } from "../lib/vision/sampling";
-import { CornerPicker, loadPhoto, PhotoView, type Photo } from "./photo";
+import { attempt, type Opened } from "../lib/color-qr/payload";
+import { loadPhoto, PhotoView, type Photo } from "./photo";
 import Icon from "./Icon";
 import Output from "./Output";
 import Unlock from "./Unlock";
-import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
+import { decodeImage, type Job } from "./reader";
 
 /** The file's exact colors: no color management, no alpha premultiplying. */
 async function exactPixels(file: File) {
@@ -36,10 +34,6 @@ export default function Read({ password, ref }: { password: string; ref?: Ref<Up
   const [result, setResult] = useState<Result>();
   /** The chosen image. */
   const [photo, setPhoto] = useState<Photo>();
-  /** Set when the file could not be read directly and is read as a photo. */
-  const [marking, setMarking] = useState(false);
-  const [corners, setCorners] = useState<Point[]>([]);
-  const [hint, setHint] = useState<string>();
   const latest = useRef(0);
   /** The reading started for the chosen file, so that choosing another one abandons it. */
   const job = useRef<Job<unknown>>(undefined);
@@ -60,9 +54,6 @@ export default function Read({ password, ref }: { password: string; ref?: Ref<Up
     latest.current++;
     job.current?.cancel();
     setPhoto(undefined);
-    setMarking(false);
-    setCorners([]);
-    setHint(undefined);
     setResult(undefined);
   }
 
@@ -89,52 +80,9 @@ export default function Read({ password, ref }: { password: string; ref?: Ref<Up
       if (request === latest.current) setResult(opened);
     } catch (e) {
       if (request !== latest.current) return;
-      const finding = findMarkers(loaded.pixels);
-      job.current = finding;
-      const found = await finding.result.catch(() => undefined);
-      if (request !== latest.current) return;
-      setMarking(true);
-      setResult(undefined);
-      if (found) {
-        // Placed like clicks, so that reading and starting over work the same way.
-        setCorners([...found]);
-        setHint("The markers were found automatically. If reading fails, mark them yourself.");
-      } else {
-        setHint(
-          `Could not read the file directly: ${message(e)} The markers were not found: if this is a photo of a code, mark them.`,
-        );
-      }
+      setResult({ failed: `${message(e)} If this is a photo of a code, try a sharper one.` });
     }
   }
-
-  /** The user marked a corner or started over: an earlier outcome no longer applies. */
-  function mark(next: Point[]) {
-    setCorners(next);
-    setResult(undefined);
-  }
-
-  useEffect(() => {
-    if (!photo || corners.length !== 4) return;
-    setResult({ busy: true });
-    let stale = false;
-    const reading = readMarked(photo.pixels, corners as unknown as Corners);
-    reading.result.then(
-      async (read: Outcome) => {
-        const opened = await attempt(read, secret.current);
-        if (!stale) setResult(opened);
-      },
-      (e) => {
-        if (stale) return;
-        setResult({ failed: message(e) });
-        // After a failure the corners can be marked again straight away.
-        setCorners([]);
-      },
-    );
-    return () => {
-      stale = true;
-      reading.cancel();
-    };
-  }, [photo, corners]);
 
   useImperativeHandle(ref, () => ({ read }));
   /** Whether there is something to show, which needs the panel's full width. */
@@ -178,14 +126,7 @@ export default function Read({ password, ref }: { password: string; ref?: Ref<Up
         // Side by side on wide screens.
         <div className="upload-body">
           <div>
-            {marking ? (
-              <>
-                <p id="hint">{hint}</p>
-                <CornerPicker photo={photo} corners={corners} onChange={mark} done="All corners marked." fit />
-              </>
-            ) : (
-              <PhotoView photo={photo} />
-            )}
+            <PhotoView photo={photo} />
           </div>
           <div>{outcome}</div>
         </div>

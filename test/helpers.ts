@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { PNG } from "pngjs";
+import QRCode from "qrcode";
 import { prepareZXingModule } from "zxing-wasm/reader";
-import type { Content, Outcome, RGBAImage } from "../lib/color-qr";
+import { frame, PALETTE_8, split, type Content, type Level, type Outcome, type RGBAImage } from "../lib/color-qr";
+import { GRID, renderLayout } from "../lib/vision/layout";
 
 // Load the decoder from disk, so tests never fetch it from a CDN.
 const wasm = readFileSync(createRequire(import.meta.url).resolve("zxing-wasm/reader/zxing_reader.wasm"));
@@ -31,4 +33,18 @@ export function randomBytes(length: number, seed = 1): Uint8Array {
 export function plain(outcome: Outcome): Content {
   if ("locked" in outcome) throw new Error("The code is encrypted.");
   return outcome;
+}
+
+/** A code in the layout of versions 2 and 3, with its four corner markers and its margin. */
+export function legacyCode(stored: Uint8Array, level: Level = "M") {
+  const layers = split(frame({ flags: 0, stored }, level)).map(
+    (part) => QRCode.create([{ data: part, mode: "byte" }], { errorCorrectionLevel: level }).modules,
+  );
+  const modules = layers[0].size;
+  const cells = new Uint8Array(modules * modules);
+  for (let i = 0; i < cells.length; i++) {
+    cells[i] = layers.reduce((v, layer, bit) => v | (layer.get(Math.floor(i / modules), i % modules) ? 1 << bit : 0), 0);
+  }
+  const unit = 25 * Math.ceil(Math.max(1000, (modules * 8) / GRID.side) / 25);
+  return { ...renderLayout(PALETTE_8, modules, cells, unit), modules };
 }

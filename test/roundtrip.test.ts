@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { PNG } from "pngjs";
 import { describe, expect, test } from "vitest";
 import { decode, encode, frame, LEVELS, maxDataSize, MAX_CONTENT_SIZE, pack, renderFrame, unpack } from "../lib/color-qr";
-import { detectMarkers, readFromCorners } from "../lib/color-qr";
+import { locateByFinders, readFromCorners } from "../lib/color-qr";
 import { plain, randomBytes, throughPNG } from "./helpers";
 import { photograph } from "./photo";
 
@@ -121,8 +121,8 @@ describe("earlier formats", () => {
 
   test("a photo of a version 2 code still reads", async () => {
     const { image } = photograph(fixture("version2.png"), { blur: 1, noise: 8 });
-    const corners = detectMarkers(image)!;
-    expect(await readFromCorners(image, corners)).toEqual({ data: randomBytes(200, 43) });
+    const corners = (await locateByFinders(image))!;
+    expect(await readFromCorners(image, corners, { refine: false })).toEqual({ data: randomBytes(200, 43) });
   }, 30_000);
 });
 
@@ -146,7 +146,7 @@ describe("invalid images", () => {
 
   test("unknown format version", async () => {
     const framed = frame({ flags: 0, stored: randomBytes(100) }, "M");
-    framed[2] = 4;
+    framed[2] = 5;
     await expect(decode(renderFrame(framed, "M"))).rejects.toMatchObject({ code: "UNSUPPORTED_VERSION" });
   });
 

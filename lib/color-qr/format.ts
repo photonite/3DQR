@@ -1,6 +1,6 @@
 // Payload framing, layer splitting and capacity.
-// Version 3 (written): 8 colors, 3 layers, content flags. Version 2 (still read): the same
-// without flags. Version 1 (still read): 16 colors, 4 layers.
+// Version 4 (written): as version 3, drawn without corner markers. Version 3 (still read):
+// 8 colors, 3 layers, content flags. Version 2 (still read): the same without flags. Version 1 (still read): 16 colors, 4 layers.
 
 export type Level = "L" | "M" | "Q" | "H";
 export const LEVELS: readonly Level[] = ["L", "M", "Q", "H"];
@@ -9,7 +9,7 @@ export const DEFAULT_LEVEL: Level = "M";
 export const LAYERS = 3;
 export const V1_LAYERS = 4;
 const MAGIC = [0x43, 0x51]; // "CQ"
-const FORMAT_VERSION = 3;
+const FORMAT_VERSION = 4;
 export const HEADER_SIZE = 10;
 const OLD_HEADER_SIZE = 9;
 
@@ -88,12 +88,13 @@ export function unframe(parts: Uint8Array[]): { flags: number; stored: Uint8Arra
   if (joined[0] !== MAGIC[0] || joined[1] !== MAGIC[1]) throw notColor();
   // The number of layers says which versions the header may name.
   const version = joined[2];
-  if (parts.length === V1_LAYERS ? version !== 1 : version !== 2 && version !== FORMAT_VERSION) {
+  if (parts.length === V1_LAYERS ? version !== 1 : version !== 2 && version !== 3 && version !== FORMAT_VERSION) {
     throw new ColorQRError("UNSUPPORTED_VERSION", `Unsupported color QR format version ${version}.`);
   }
   // Versions 1 and 2 have no flags byte.
-  const header = version === FORMAT_VERSION ? HEADER_SIZE : OLD_HEADER_SIZE;
-  const flags = version === FORMAT_VERSION ? joined[3] : 0;
+  const flagged = version >= 3;
+  const header = flagged ? HEADER_SIZE : OLD_HEADER_SIZE;
+  const flags = flagged ? joined[3] : 0;
   const view = new DataView(joined.buffer);
   const length = view.getUint16(header - 6);
   const stored = joined.slice(header, header + length);

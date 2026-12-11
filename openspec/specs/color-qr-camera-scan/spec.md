@@ -14,8 +14,8 @@ The UI SHALL offer to scan with the camera, preferring a rear camera, show the l
 - **THEN** the original content is shown, and the scan stops unless the content is previewed over the code
 
 #### Scenario: Markers found
-- **WHEN** the markers of a code are found in the picture
-- **THEN** their positions are shown on the live picture
+- **WHEN** a code is found in the picture
+- **THEN** the corners of its squares are marked on the live picture
 
 #### Scenario: No code in view
 - **WHEN** the picture shows no readable code
@@ -48,7 +48,7 @@ The UI SHALL say why scanning cannot start, and uploading a photo SHALL remain p
 - **THEN** a message says that the camera needs HTTPS
 
 ### Requirement: Full-screen scanning on phones
-On a phone-sized screen the live picture SHALL fill the device's whole screen while scanning, without the browser's bars, where the browser allows it, and the browser window otherwise. There SHALL be a way to close it, and found markers SHALL be drawn where they appear in the picture.
+On a phone-sized screen the live picture SHALL fill the device's whole screen while scanning, without the browser's bars, where the browser allows it, and the browser window otherwise. There SHALL be a way to close it, and the corners of a found code SHALL be drawn where they appear in the picture.
 
 #### Scenario: Scanning on a phone
 - **WHEN** the user starts a scan on a phone
@@ -155,3 +155,29 @@ The scanner SHALL keep what it has read of a code from earlier frames and comple
 #### Scenario: Code changed
 - **WHEN** another code takes its place while parts of the first are held
 - **THEN** no mixture of the two is returned, and the new code is read
+
+### Requirement: Read a code by its finder patterns
+The scanner SHALL locate a code in a camera picture by its finder patterns and color strip, whatever the version of the code, and MUST NOT depend on corner markers.
+
+#### Scenario: Code without markers
+- **WHEN** a code of the new layout is held steadily in view
+- **THEN** the original content is shown, as for any other code
+
+#### Scenario: Code with markers
+- **WHEN** a code of an earlier layout is held steadily in view
+- **THEN** the original content is shown, and its corner markers play no part in finding it
+
+#### Scenario: Preview and position
+- **WHEN** a code of any version is in view
+- **THEN** its position is shown on the live picture, and an image in it can be previewed over the code
+
+### Requirement: Give the camera the panel on a computer
+While the camera is open on a computer screen, the camera picture SHALL take the full width of the reading panel, and the upload button and the password field MUST be hidden until the scan ends.
+
+#### Scenario: Scanning on a computer
+- **WHEN** the user starts a scan on a computer screen
+- **THEN** the picture spans the panel's width and only the scan's own controls are shown with it
+
+#### Scenario: Scan ended
+- **WHEN** the scan is stopped or a code has been read
+- **THEN** the upload button and the password field are shown again

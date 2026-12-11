@@ -75,7 +75,11 @@ On a phone the camera picture fills the screen, with the browser's bars hidden w
 
 While `dev:phone` runs, anyone on the network can open the app. The certificate is kept in `certificates/`, which git ignores. If the machine has several network addresses, set `PHONE_HOST` to the one to use.
 
-Each video frame is read on its own, so a code has to be readable in a single frame. On one Android phone, codes of up to 89 modules (about 1,600 bytes at error correction M) were read from a screen in 0.5 to 7 seconds. A code of 113 modules (about 2,700 bytes) was also read, though not easily.
+The camera is asked for 1440p. Each frame is cut into its three color channels, each read as a black-and-white QR code by the decoder after the colors are corrected against the code's color strip; layers read in one frame are kept for the next, so a code can be put together from several frames. A frame that cannot be read is left behind within about 0.1 s, and every eighth frame with markers is also tried by the older reader, which reads each square on its own.
+
+On one Android phone (Brave, development build), a code of 121 modules (about 3,000 bytes at error correction M) was read in about 1.7 seconds and about two frames in a second were read. Codes of 169 modules were not read at all.
+
+The **scan test** (`/scan-test`, linked from the color photo test) shows a test code of 53, 85, 121 or 169 modules, and times reading it with the camera of another device: the readers, the picture asked of the camera and the reduction can be chosen, and the report can be copied. Nothing is sent anywhere.
 
 ## Color photo test
 

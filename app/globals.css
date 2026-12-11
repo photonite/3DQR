@@ -417,4 +417,6 @@ th, td { border: 1px solid var(--line); padding: 0.25rem 0.5rem; text-align: lef
 thead th { font-weight: bold; }
 .swatch { display: inline-block; width: 0.8em; height: 0.8em; margin: 0 0.3em; border: 1px solid #888; }
 .scroll { width: max-content; max-width: 95vw; overflow-x: auto; }
+/* Inside a card, its width is the limit. */
+.card .scroll { max-width: 100%; }
 .scroll th, .scroll td { font-size: 0.85rem; }

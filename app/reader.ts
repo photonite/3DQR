@@ -9,7 +9,21 @@ export type Task =
   | { name: "decode"; image: Pixels }
   | { name: "detect"; image: Pixels }
   | { name: "read"; image: Pixels; corners: Corners }
-  | { name: "scan"; image: Pixels; sizes?: number };
+  | { name: "scan"; image: Pixels; session: number }
+  | { name: "measure"; image: Pixels; reader: Reader; run: number };
+
+/** The two ways of reading a frame that the scan test compares. */
+export type Reader = "current" | "channels";
+
+/** How one frame went in the scan test. Times are in milliseconds. Nothing of the content. */
+export interface Measured {
+  markers: boolean;
+  read: boolean;
+  /** Layers the channel reader got from this frame. */
+  layers: number;
+  findTime: number;
+  readTime: number;
+}
 
 /** What one camera frame showed. */
 export interface Frame {
@@ -82,7 +96,10 @@ const track = createReader();
 
 export const decodeImage = (image: Pixels) => run<Outcome>({ name: "decode", image });
 export const findMarkers = (image: Pixels) => run<Corners | undefined>({ name: "detect", image });
-export const scanFrame = (image: Pixels, sizes?: number) => run<Frame>({ name: "scan", image, sizes }, [image.data.buffer]);
+/** `session` tells the reader which scan the frame belongs to, so that it forgets the layers of an earlier one. */
+export const scanFrame = (image: Pixels, session: number) => run<Frame>({ name: "scan", image, session }, [image.data.buffer]);
 export const readMarked = (image: Pixels, corners: Corners) => run<Outcome>({ name: "read", image, corners });
+export const measureFrame = (image: Pixels, reader: Reader, id: number) =>
+  run<Measured>({ name: "measure", image, reader, run: id }, [image.data.buffer]);
 /** Only finds the markers, while the other reader may be busy reading. */
 export const trackMarkers = (image: Pixels) => track<Corners | undefined>({ name: "detect", image }, [image.data.buffer]);

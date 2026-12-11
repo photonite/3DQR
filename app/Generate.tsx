@@ -1,40 +1,73 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ENCRYPTION_OVERHEAD } from "../lib/color-qr/crypto";
 import { encode } from "../lib/color-qr/encode";
-import { ColorQRError, DEFAULT_LEVEL, LEVELS, maxDataSize, type Level } from "../lib/color-qr/format";
-import { MAX_CONTENT_SIZE, pack, type Content, type Packed } from "../lib/color-qr/payload";
+import {
+  ColorQRError,
+  DEFAULT_LEVEL,
+  LEVELS,
+  maxDataSize,
+  type Level,
+} from "../lib/color-qr/format";
+import {
+  MAX_CONTENT_SIZE,
+  pack,
+  type Content,
+  type Packed,
+} from "../lib/color-qr/payload";
+import Help from "./Help";
+import Icon from "./Icon";
 import PasswordField from "./PasswordField";
-import Strength from "./Strength";
+import Strength, { isWeak, useStrength } from "./Strength";
+import { useDrop } from "./useDrop";
 
 /** The largest code that a phone has been seen to scan. */
 const SCANNABLE_MODULES = 89;
 
-function toPNG({ data, width, height }: ReturnType<typeof encode>): Promise<Blob> {
+function toPNG({
+  data,
+  width,
+  height,
+}: ReturnType<typeof encode>): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext("2d")!.putImageData(new ImageData(data, width, height), 0, 0);
+  canvas
+    .getContext("2d")!
+    .putImageData(new ImageData(data, width, height), 0, 0);
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not create the PNG."))), "image/png"),
+    canvas.toBlob(
+      (blob) =>
+        blob ? resolve(blob) : reject(new Error("Could not create the PNG.")),
+      "image/png",
+    ),
   );
 }
 
 const number = (n: number) => n.toLocaleString("en-US");
 
+/** Characters as a reader counts them: an emoji or an accented letter is one. */
+const characters = (text: string) =>
+  Array.from(new Intl.Segmenter().segment(text)).length;
+
 export default function Generate() {
-  const [source, setSource] = useState<"text" | "file">("text");
   const [text, setText] = useState("");
+  /** A chosen file takes the text's place; the text is kept for when it is removed. */
   const [file, setFile] = useState<Content>();
+  const [loading, setLoading] = useState(false);
   const [level, setLevel] = useState<Level>(DEFAULT_LEVEL);
   /** Content as it would be stored, and which input that was worked out for. */
-  const [measured, setMeasured] = useState<{ of: string | Content; packed: Packed }>();
+  const [measured, setMeasured] = useState<{
+    of: string | Content;
+    packed: Packed;
+  }>();
   const [code, setCode] = useState<{ url: string; modules: number }>();
   const [error, setError] = useState<string>();
   const [protect, setProtect] = useState(false);
   const [password, setPassword] = useState("");
   const [insecure, setInsecure] = useState(false);
+  const rating = useStrength(password, protect);
   const [busy, setBusy] = useState(false);
   const full = useRef<HTMLDialogElement>(null);
   /** Counts changes of the input, so that work for earlier input is dropped. */
@@ -42,20 +75,22 @@ export default function Generate() {
   const chosen = useRef(0);
 
   const max = maxDataSize(level);
-  const size = source === "text" ? new TextEncoder().encode(text).length : (file?.data.length ?? 0);
+  const size = file ? file.data.length : new TextEncoder().encode(text).length;
 
-  const input = source === "text" ? text : file;
+  const input = file ?? text;
   // Never the size of an earlier input.
-  const packed = measured && measured.of === input ? measured.packed : undefined;
-  const stored = packed && packed.stored.length + (protect ? ENCRYPTION_OVERHEAD : 0);
+  const packed =
+    measured && measured.of === input ? measured.packed : undefined;
+  const stored =
+    packed && packed.stored.length + (protect ? ENCRYPTION_OVERHEAD : 0);
 
-  const content = (): Content | undefined =>
-    source === "text" ? { data: new TextEncoder().encode(text) } : file;
+  const content = (): Content =>
+    file ?? { data: new TextEncoder().encode(text) };
 
   useEffect(() => {
     let stale = false;
     const current = content();
-    if (current && current.data.length > 0 && current.data.length <= MAX_CONTENT_SIZE) {
+    if (current.data.length > 0 && current.data.length <= MAX_CONTENT_SIZE) {
       pack(current).then(
         (result) => !stale && setMeasured({ of: input!, packed: result }),
         () => {}, // "Generate" states what is wrong.
@@ -64,7 +99,7 @@ export default function Generate() {
     return () => {
       stale = true;
     };
-  }, [source, text, file]);
+  }, [text, file]);
 
   useEffect(() => setInsecure(!window.isSecureContext), []);
 
@@ -77,148 +112,278 @@ export default function Generate() {
     setError(undefined);
   };
 
-  async function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = ""; // allow choosing the same file again
-    if (!picked) return;
+    if (picked) takeFile(picked);
+  }
+
+  /** Back to the text. */
+  function removeFile() {
     clear();
+    chosen.current++;
+    setLoading(false);
     setFile(undefined);
-    const mine = ++chosen.current;
+  }
+
+  async function takeFile(picked: File) {
+    removeFile();
+    const mine = chosen.current;
     // Before reading it: a huge file would fill the memory.
     if (picked.size > MAX_CONTENT_SIZE) {
-      setError(`The file is ${number(picked.size)} bytes; the most that can be packed is ${number(MAX_CONTENT_SIZE)} bytes.`);
+      setError(
+        `The file is ${number(picked.size)} bytes; the most that can be packed is ${number(MAX_CONTENT_SIZE)} bytes.`,
+      );
       return;
     }
+    setLoading(true);
     try {
       const data = new Uint8Array(await picked.arrayBuffer());
       if (mine === chosen.current) setFile({ data, name: picked.name });
     } catch {
       if (mine === chosen.current) setError("Could not read this file.");
     }
+    if (mine === chosen.current) setLoading(false);
   }
 
   async function generate() {
     clear();
     const mine = latest.current;
     const current = content();
-    if (!current) {
-      setError("Choose a file first.");
-      return;
-    }
     if (protect && !password) {
       setError("Enter a password, or untick “Protect with a password”.");
       return;
     }
     setBusy(true);
     try {
-      const image = encode(await pack(current, protect ? password : undefined), level);
+      const image = encode(
+        await pack(current, protect ? password : undefined),
+        level,
+      );
       const blob = await toPNG(image);
-      if (mine === latest.current) setCode({ url: URL.createObjectURL(blob), modules: image.modules });
+      if (mine === latest.current)
+        setCode({ url: URL.createObjectURL(blob), modules: image.modules });
     } catch (e) {
-      if (mine === latest.current) setError(e instanceof ColorQRError ? e.message : "Could not generate the code.");
+      if (mine === latest.current)
+        setError(
+          e instanceof ColorQRError
+            ? e.message
+            : "Could not generate the code.",
+        );
     } finally {
       setBusy(false);
     }
   }
 
+  // The whole panel takes a dropped file.
+  const drop = useDrop(takeFile);
+  const typed = useMemo(() => characters(text), [text]);
+  /** Bytes the bar and the numbers beside it show: as stored, once that is known. */
+  const taken = stored ?? size;
+
   return (
-    <section className="card">
-      <fieldset className="sources">
-        <legend>What to put in the code</legend>
-        {(["text", "file"] as const).map((value) => (
-          <label key={value}>
-            <input
-              type="radio"
-              name="source"
-              checked={source === value}
-              onChange={() => (setSource(value), clear())}
+    <section className="card create droppable" {...drop}>
+      {/* Covers the panel while a file is held over it. */}
+      <p className="drop-notice" aria-hidden="true">
+        <Icon path="M12 3v12M7 10l5 5 5-5M4 20h16" />
+        Drop the file to put it in a code
+      </p>
+      <div className="form">
+        {file ? (
+          <p id="chosen">
+            <strong>{file.name}</strong> · {number(file.data.length)} bytes
+          </p>
+        ) : (
+          <div className="textbox">
+            <textarea
+              id="text"
+              aria-label="Text"
+              placeholder="Type or paste your text here"
+              rows={4}
+              value={text}
+              onChange={(e) => (setText(e.target.value), clear())}
             />
-            {value === "text" ? "Text" : "File"}
-          </label>
-        ))}
-      </fieldset>
-      {source === "text" ? (
-        <>
-          <label htmlFor="text">Text</label>
-          <textarea id="text" rows={6} value={text} onChange={(e) => (setText(e.target.value), clear())} />
-        </>
-      ) : (
-        <>
-          {/* The browser's own picker would say "No file chosen" for a file already chosen. */}
-          <div className="picker">
-            <input id="source" type="file" onChange={chooseFile} />
-            <label htmlFor="source" className="button">
-              {file ? "Choose another file" : "Choose a file"}
-            </label>
+            <p id="characters" className="counter">
+              {number(typed)} {typed === 1 ? "character" : "characters"}
+            </p>
           </div>
-          {file && (
-            <p id="chosen">
-              <strong>{file.name}</strong> · {number(file.data.length)} bytes
+        )}
+        <div className="file-area">
+          {!file && <p className="or">or</p>}
+          <div className="file-actions">
+            {/* The browser's own picker would say "No file chosen" for a file already chosen. */}
+            <div className="picker">
+              <input
+                id="source"
+                type="file"
+                onChange={chooseFile}
+                aria-labelledby="source-title"
+                aria-describedby="limits"
+              />
+              <label htmlFor="source" className="button">
+                <span id="source-title">
+                  {file ? "Choose another file" : "Upload or drop a file"}
+                </span>
+                <span id="limits" className="hint">
+                  Up to {number(MAX_CONTENT_SIZE / 1_000)} KB
+                </span>
+              </label>
+            </div>
+            {file && <button onClick={removeFile}>Remove file</button>}
+          </div>
+        </div>
+        <div className="protect">
+          {/* Ticking puts the field where the words were, so nothing below moves. */}
+          <div className="protect-row">
+            <label className="check">
+              <input
+                type="checkbox"
+                aria-label="Protect with a password"
+                checked={protect}
+                onChange={(e) => (setProtect(e.target.checked), clear())}
+              />
+              {!protect && "Protect with a password"}
+            </label>
+            {protect && (
+              <PasswordField
+                id="code-key"
+                label="Password"
+                inline
+                value={password}
+                onChange={(v) => (setPassword(v), clear())}
+              >
+                {rating && <Strength rating={rating} />}
+              </PasswordField>
+            )}
+            <Help id="help-protect" label="About password protection">
+              The content is encrypted, so that only someone with the password
+              can read it. The password is not saved anywhere. A lost password
+              cannot be recovered, and neither can the content.
+              {protect &&
+                " The line in the field shows how hard the password is to guess. Anyone with a picture of the code can keep trying, so a longer and less common one is better."}
+              {rating && !rating.failed && isWeak(rating.score) && rating.advice && ` ${rating.advice}`}
+            </Help>
+          </div>
+          {protect && insecure && (
+            <p className="warning">
+              Passwords need a secure address: open this page over HTTPS.
             </p>
           )}
-        </>
-      )}
-      <div className="protect">
-        <label className="check">
-          <input type="checkbox" checked={protect} onChange={(e) => (setProtect(e.target.checked), clear())} />
-          Protect with a password
-        </label>
-        {protect && (
-          <>
-            <PasswordField id="password" label="Password" value={password} onChange={(v) => (setPassword(v), clear())} />
-            <Strength password={password} />
-            <p className="note">A lost password cannot be recovered, and neither can the content.</p>
-            {insecure && <p className="warning">Passwords need a secure address: open this page over HTTPS.</p>}
-          </>
-        )}
-      </div>
-      <div className="row">
-        <label>
-          Error correction{" "}
-          <select value={level} onChange={(e) => (setLevel(e.target.value as Level), clear())}>
+        </div>
+        <div className="levels">
+          <div className="field-title">
+            <span id="level-title">Error correction</span>
+            <Help id="help-level" label="About error correction">
+              Higher levels cope better with glare and damage but hold less. M
+              suits most codes.
+            </Help>
+          </div>
+          <div
+            className="choices"
+            role="radiogroup"
+            aria-labelledby="level-title"
+          >
             {LEVELS.map((l) => (
-              <option key={l}>{l}</option>
+              <label key={l}>
+                <input
+                  type="radio"
+                  name="level"
+                  value={l}
+                  checked={level === l}
+                  onChange={() => (setLevel(l), clear())}
+                />
+                {l}
+              </label>
             ))}
-          </select>
-        </label>
-        {/* The limit applies to what is stored, which compression can make smaller than the content. */}
-        <span id="count" className={stored !== undefined && stored > max ? "error" : undefined}>
-          {stored !== undefined && stored !== size
-            ? `${number(size)} bytes, stored in ${number(stored)} / ${number(max)} bytes`
-            : `${number(size)} / ${number(max)} bytes`}
-        </span>
-        <button className="primary" onClick={generate} disabled={busy}>
+          </div>
+        </div>
+        <div className="size">
+          <div className="field-title">
+            {/* The limit applies to what is stored, which compression can make smaller than the content. */}
+            <span id="count" className={taken > max ? "error" : undefined}>
+              {/* Past the content limit, how much room a code has no longer matters. */}
+              {size > MAX_CONTENT_SIZE
+                ? `${number(size)} bytes, over the limit of ${number(MAX_CONTENT_SIZE)} bytes`
+                : (stored !== undefined && stored !== size
+                    ? `${number(size)} bytes, stored in ${number(stored)} / ${number(max)} bytes`
+                    : `${number(size)} / ${number(max)} bytes`) +
+                  (taken > max ? `, ${number(taken - max)} too many` : "")}
+            </span>
+            <Help id="help-size" label="About the size">
+              Content is compressed when that helps. Smaller codes are easier to
+              scan.
+            </Help>
+          </div>
+          {/* The numbers above say the same to a screen reader. */}
+          <div className={taken > max ? "bar over" : "bar"} aria-hidden="true">
+            <span style={{ width: `${Math.min(100, (taken / max) * 100)}%` }} />
+          </div>
+        </div>
+        <button
+          className="primary big"
+          onClick={generate}
+          disabled={busy || loading}
+        >
           {busy ? "Generating…" : "Generate"}
         </button>
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
       </div>
-      {error && (
-        <p role="alert" className="error">
-          {error}
-        </p>
-      )}
-      {code && (
-        <figure>
-          {code.modules > SCANNABLE_MODULES && (
-            <p id="hard" className="warning">
-              This code has {code.modules} squares per side and may be hard to scan with a camera. Uploading the
-              downloaded PNG still works.
-            </p>
-          )}
-          {/* On white in every theme. A blob URL: next/image has nothing to optimize here. */}
-          <img className="code" src={code.url} alt="Generated color QR code" />
-          <figcaption className="row">
-            <button onClick={() => full.current!.showModal()}>Full screen</button>
-            <a className="button" href={code.url} download="color-qr.png">
-              Download PNG
-            </a>
-          </figcaption>
-          {/* A modal dialog also closes with Escape and with Android's back action. */}
-          <dialog ref={full} className="code-full" aria-label="Code on the full screen">
-            <img className="code" src={code.url} alt="Generated color QR code, full screen" />
-            <button onClick={() => full.current!.close()}>Close</button>
-          </dialog>
-        </figure>
-      )}
+      <div className={code ? "output" : "output empty"}>
+        {code ? (
+          <figure>
+            {code.modules > SCANNABLE_MODULES && (
+              <p id="hard" className="warning">
+                This code has {code.modules} squares per side and may be hard to
+                scan with a camera. Uploading the downloaded PNG still works.
+              </p>
+            )}
+            {/* On white in every theme. A blob URL: next/image has nothing to optimize here. */}
+            <img
+              className="code"
+              src={code.url}
+              alt="Generated color QR code"
+            />
+            <figcaption className="row">
+              <p className="hint">
+                Open it full screen for another device to scan, or download it.
+              </p>
+              <button
+                title="Show the code large for another device to scan"
+                onClick={() => full.current!.showModal()}
+              >
+                Full screen
+              </button>
+              <a
+                className="button"
+                href={code.url}
+                download="color-qr.png"
+                title="Save the code as an image"
+              >
+                Download PNG
+              </a>
+            </figcaption>
+            {/* A modal dialog also closes with Escape and with Android's back action. */}
+            <dialog
+              ref={full}
+              className="code-full"
+              aria-label="Code on the full screen"
+            >
+              <img
+                className="code"
+                src={code.url}
+                alt="Generated color QR code, full screen"
+              />
+              <button onClick={() => full.current!.close()}>Close</button>
+            </dialog>
+          </figure>
+        ) : (
+          <p className="placeholder">Your code will appear here.</p>
+        )}
+      </div>
     </section>
   );
 }

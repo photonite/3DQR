@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type Ref } from "react";
 import { ColorQRError } from "../lib/color-qr/format";
 import { attempt, type Opened, type Outcome } from "../lib/color-qr/payload";
 import type { Point } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 import { CornerPicker, loadPhoto, PhotoView, type Photo } from "./photo";
+import Icon from "./Icon";
 import Output from "./Output";
 import Unlock from "./Unlock";
 import { decodeImage, findMarkers, readMarked, type Job } from "./reader";
@@ -26,7 +27,12 @@ type Result = Opened | { failed: string } | { busy: true };
 
 const message = (e: unknown) => (e instanceof ColorQRError ? e.message : "Could not read this image.");
 
-export default function Read({ password }: { password: string }) {
+/** How the panel around the upload button hands over a file dropped on it. */
+export interface Upload {
+  read: (file: File) => void;
+}
+
+export default function Read({ password, ref }: { password: string; ref?: Ref<Upload> }) {
   const [result, setResult] = useState<Result>();
   /** The chosen image. */
   const [photo, setPhoto] = useState<Photo>();
@@ -43,16 +49,26 @@ export default function Read({ password }: { password: string }) {
     secret.current = password;
   }, [password]);
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = ""; // allow choosing the same file again
-    if (!file) return;
-    const request = ++latest.current;
+    if (file) read(file);
+  }
+
+  /** Back to the two buttons, abandoning any reading under way. */
+  function clear() {
+    latest.current++;
     job.current?.cancel();
     setPhoto(undefined);
     setMarking(false);
     setCorners([]);
     setHint(undefined);
+    setResult(undefined);
+  }
+
+  async function read(file: File) {
+    clear();
+    const request = latest.current;
     setResult({ busy: true });
 
     let loaded: Photo;
@@ -120,6 +136,10 @@ export default function Read({ password }: { password: string }) {
     };
   }, [photo, corners]);
 
+  useImperativeHandle(ref, () => ({ read }));
+  /** Whether there is something to show, which needs the panel's full width. */
+  const used = !!(photo || result);
+
   const outcome = (
     <>
       {result && "busy" in result && <p id="busy">Reading…</p>}
@@ -136,10 +156,24 @@ export default function Read({ password }: { password: string }) {
   );
 
   return (
-    <section className="card upload">
-      <h2>Upload an image</h2>
-      <label htmlFor="file">Color QR code: the PNG, or a photo (JPEG or PNG)</label>
-      <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} />
+    <div className={used ? "way upload used" : "way upload"}>
+      {used && (
+        <button className="clear" title="Remove the image and its result" onClick={clear}>
+          <Icon path="M6 6l12 12M18 6L6 18" />
+          Clear
+        </button>
+      )}
+      {/* The label is the button; the browser's own picker would say "No file chosen" after one was. */}
+      <input id="file" type="file" accept="image/png,image/jpeg" onChange={choose} hidden={used} aria-describedby="upload-hint" />
+      {!used && (
+        <label htmlFor="file" className="tile">
+          <Icon path="M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8.5h.01" />
+          <span className="tile-title">Upload an image</span>
+          <span id="upload-hint" className="hint">
+            Choose a downloaded code, or a photo of one. You can also drop it here.
+          </span>
+        </label>
+      )}
       {photo ? (
         // Side by side on wide screens.
         <div className="upload-body">
@@ -158,6 +192,6 @@ export default function Read({ password }: { password: string }) {
       ) : (
         outcome
       )}
-    </section>
+    </div>
   );
 }

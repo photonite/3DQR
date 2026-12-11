@@ -5,7 +5,7 @@ import { decrypt, encrypt, type KeyCache } from "./crypto";
 import { ColorQRError } from "./format";
 
 /** Content before compression, in a code to be made or just read. */
-export const MAX_CONTENT_SIZE = 10_000_000;
+export const MAX_CONTENT_SIZE = 10_000;
 export const MAX_NAME_SIZE = 255;
 
 export const FLAG_COMPRESSED = 1;
@@ -44,13 +44,17 @@ const byteLength = (text: string) => encoder.encode(text).length;
  */
 export function cleanName(name: string): string {
   // Also the characters that reorder text, which can disguise an extension.
-  let clean = name.replace(/[/\\\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+  let clean = name.replace(
+    /[/\\\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    "",
+  );
   // Neither "." and "..", nor hidden files.
   clean = clean.replace(/^[.\s]+/, "").trim();
   if (!clean) return "file";
   if (byteLength(clean) <= MAX_NAME_SIZE) return clean;
   const dot = clean.lastIndexOf(".");
-  const extension = dot > 0 && byteLength(clean.slice(dot)) <= 20 ? clean.slice(dot) : "";
+  const extension =
+    dot > 0 && byteLength(clean.slice(dot)) <= 20 ? clean.slice(dot) : "";
   const stem = [...clean.slice(0, clean.length - extension.length)];
   while (byteLength(stem.join("") + extension) > MAX_NAME_SIZE) stem.pop();
   return stem.join("") + extension;
@@ -62,7 +66,10 @@ async function through(
   stream: CompressionStream | DecompressionStream,
   limit = Infinity,
 ): Promise<Uint8Array> {
-  const reader = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(stream).getReader();
+  const reader = new Blob([data as Uint8Array<ArrayBuffer>])
+    .stream()
+    .pipeThrough(stream)
+    .getReader();
   const chunks: Uint8Array[] = [];
   let length = 0;
   for (;;) {
@@ -71,17 +78,27 @@ async function through(
     length += value.length;
     if (length > limit) {
       await reader.cancel();
-      throw new ColorQRError("CORRUPTED", "The content is damaged: it expands too far.");
+      throw new ColorQRError(
+        "CORRUPTED",
+        "The content is damaged: it expands too far.",
+      );
     }
     chunks.push(value);
   }
   const out = new Uint8Array(length);
-  chunks.reduce((offset, chunk) => (out.set(chunk, offset), offset + chunk.length), 0);
+  chunks.reduce(
+    (offset, chunk) => (out.set(chunk, offset), offset + chunk.length),
+    0,
+  );
   return out;
 }
 
-export async function pack({ data, name }: Content, password?: string): Promise<Packed> {
-  if (data.length === 0) throw new ColorQRError("EMPTY", "There is no data to encode.");
+export async function pack(
+  { data, name }: Content,
+  password?: string,
+): Promise<Packed> {
+  if (data.length === 0)
+    throw new ColorQRError("EMPTY", "There is no data to encode.");
   if (data.length > MAX_CONTENT_SIZE) {
     throw new ColorQRError(
       "TOO_LARGE",
@@ -112,13 +129,22 @@ export async function pack({ data, name }: Content, password?: string): Promise<
 
 export async function unpack({ flags, stored }: Locked): Promise<Outcome> {
   if (flags & ~(FLAG_COMPRESSED | FLAG_FILE | FLAG_ENCRYPTED)) {
-    throw new ColorQRError("UNSUPPORTED_VERSION", "This code uses an option that this app does not know.");
+    throw new ColorQRError(
+      "UNSUPPORTED_VERSION",
+      "This code uses an option that this app does not know.",
+    );
   }
-  return flags & FLAG_ENCRYPTED ? { locked: { flags, stored } } : open({ flags, stored });
+  return flags & FLAG_ENCRYPTED
+    ? { locked: { flags, stored } }
+    : open({ flags, stored });
 }
 
 /** The content of an encrypted code. */
-export async function unlock({ flags, stored }: Locked, password: string, keys?: KeyCache): Promise<Content> {
+export async function unlock(
+  { flags, stored }: Locked,
+  password: string,
+  keys?: KeyCache,
+): Promise<Content> {
   const plain = await decrypt(stored, flags, password, keys);
   return open({ flags: flags & ~FLAG_ENCRYPTED, stored: plain });
 }
@@ -143,12 +169,21 @@ export async function attempt(
 }
 
 async function open({ flags, stored }: Locked): Promise<Content> {
-  const damaged = () => new ColorQRError("CORRUPTED", "The content is damaged and cannot be unpacked.");
+  const damaged = () =>
+    new ColorQRError(
+      "CORRUPTED",
+      "The content is damaged and cannot be unpacked.",
+    );
   let body = stored;
   if (flags & FLAG_COMPRESSED) {
     // A file's name comes on top of its content.
-    const limit = MAX_CONTENT_SIZE + (flags & FLAG_FILE ? 1 + MAX_NAME_SIZE : 0);
-    body = await through(stored, new DecompressionStream("deflate-raw"), limit).catch((e) => {
+    const limit =
+      MAX_CONTENT_SIZE + (flags & FLAG_FILE ? 1 + MAX_NAME_SIZE : 0);
+    body = await through(
+      stored,
+      new DecompressionStream("deflate-raw"),
+      limit,
+    ).catch((e) => {
       throw e instanceof ColorQRError ? e : damaged();
     });
   }
@@ -157,7 +192,11 @@ async function open({ flags, stored }: Locked): Promise<Content> {
     return { data: body };
   }
   const start = 1 + body[0];
-  if (!(body.length > start) || body.length - start > MAX_CONTENT_SIZE) throw damaged();
+  if (!(body.length > start) || body.length - start > MAX_CONTENT_SIZE)
+    throw damaged();
   // The code may come from anywhere: the name is cleaned again.
-  return { data: body.slice(start), name: cleanName(new TextDecoder().decode(body.subarray(1, start))) };
+  return {
+    data: body.slice(start),
+    name: cleanName(new TextDecoder().decode(body.subarray(1, start))),
+  };
 }

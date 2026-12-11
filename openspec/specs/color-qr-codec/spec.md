@@ -118,10 +118,10 @@ The system SHALL store a file's name with its content, and decoding SHALL return
 - **THEN** the returned name has none of those characters, fits in 255 bytes and keeps its extension
 
 ### Requirement: Size of original content
-The system MUST NOT encode, or return from decoding, content that is larger than 10,000,000 bytes before compression.
+The system MUST NOT encode, or return from decoding, content that is larger than 10,000 bytes before compression.
 
 #### Scenario: Too large to pack
-- **WHEN** content of more than 10,000,000 bytes is given
+- **WHEN** content of more than 10,000 bytes is given
 - **THEN** it is rejected with an error that states the limit
 
 #### Scenario: Expanding too far

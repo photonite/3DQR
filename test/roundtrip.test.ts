@@ -43,7 +43,7 @@ describe("round trip", () => {
 });
 
 describe("content", () => {
-  const text = new TextEncoder().encode("The same line again and again. ".repeat(600));
+  const text = new TextEncoder().encode("The same line again and again. ".repeat(300));
 
   test("compressible content larger than the capacity", async () => {
     expect(text.length).toBeGreaterThan(maxDataSize("M"));

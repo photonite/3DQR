@@ -25,14 +25,16 @@ Encoding and decoding run in the browser. Nothing you enter or upload is sent an
 
 ## The app
 
-- **Read** (`/`, the home page): scan a code with the camera, or upload an image of one.
-- **Create** (`/generate`): turn text or a file into a code, download it as a PNG, or show it full screen for another device to scan.
+- **Read** (`/`, the home page): two large buttons, to scan a code with the camera or to upload an image of one. An image can also be dropped anywhere on the panel; **Clear** removes it again.
+- **Create** (`/generate`): turn text or a file into a code, download it as a PNG, or show it full screen for another device to scan. It starts with a text box, whose characters are counted; **Upload or drop a file**, or dropping one on the panel, puts a file in its place, and a bar shows how full the code is.
+
+**?** buttons explain the settings. Password fields have an eye to show what was typed, and are kept from looking like a sign-in to password managers.
 
 The two are in a bar at the bottom on phones and in the header on computers. The app follows the device's light or dark setting; the switch in the header can fix it to either, and the choice is remembered on that device. Codes are always shown on white.
 
 ## Text, files and size
 
-A code carries either text or one file with its name. The content is compressed when that makes it smaller: prose and source code often shrink to less than half, while very short text, photos, zip archives and PDFs gain little or nothing. The limit applies to what is stored, so the Create page shows both sizes. Content over 10,000,000 bytes is refused.
+A code carries either text or one file with its name. The content is compressed when that makes it smaller: prose and source code often shrink to less than half, while very short text, photos, zip archives and PDFs gain little or nothing. The limit applies to what is stored, so the Create page shows both sizes. Content over 10,000 bytes is refused.
 
 Reading a file offers it as a download under its name, and shows it too if it is text. The app never opens or runs what a code contains. Characters that could make a name point into a folder or disguise its extension are removed.
 
@@ -46,7 +48,7 @@ Codes of more than 89 squares per side get a warning on the Create page, as they
 
 Tick **Protect with a password** on the Create page to encrypt the content and any file name. The page rates the password, taking account of common words and patterns, and warns about a weak one without refusing it. Anyone with the image of a code can keep guessing its password for as long as they like, so a long, unusual one matters. There is no way to recover a lost password.
 
-To read such a code, tick **Enter a password** on the Read page before scanning or uploading. Without the right password the result only says that the code is encrypted, with a field to unlock it there, so a code does not have to be scanned again. With the password entered first, a protected picture is also previewed over its code. The password is never stored or sent, and is gone when the page is reloaded.
+To read such a code, tick **This code has a password** on the Read page before scanning or uploading. Without the right password the result only says that the code is encrypted, with a field to unlock it there, so a code does not have to be scanned again. With the password entered first, a protected picture is also previewed over its code. The password is never stored or sent, and is gone when the page is reloaded.
 
 Encryption is AES-256-GCM with a key derived by PBKDF2-SHA-256 (600,000 rounds), from the browser's own cryptography, and takes 44 bytes of a code. It does not hide that a code is encrypted, how large its content is or whether it is a file. Passwords need HTTPS or the same machine (`localhost`).
 

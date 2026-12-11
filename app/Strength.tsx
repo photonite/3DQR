@@ -27,39 +27,57 @@ function load() {
   return loading;
 }
 
-/** How hard the password is to guess, allowing for common words and patterns. */
-export default function Strength({ password }: { password: string }) {
-  const [rated, setRated] = useState<{ of: string; score: number; advice: string | null }>();
+export type Rating = { failed: true } | { failed?: false; score: number; advice: string | null };
+
+/**
+ * How hard the password is to guess, allowing for common words and patterns. Undefined until first
+ * measured; while the next measurement is under way, the last one stays.
+ */
+export function useStrength(password: string, wanted: boolean): Rating | undefined {
+  const [rated, setRated] = useState<{ score: number; advice: string | null }>();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    if (!wanted) return;
     let stale = false;
+    setFailed(false);
     load().then(
       (rater) => {
         if (stale || !password) return;
         const { score, feedback } = rater.check(password);
-        setRated({ of: password, score, advice: feedback.warning });
+        setRated({ score, advice: feedback.warning });
       },
       () => !stale && setFailed(true),
     );
     return () => {
       stale = true;
     };
-  }, [password]);
+  }, [password, wanted]);
 
-  if (!password) return null;
-  if (failed) return <p id="strength">The password's strength could not be measured.</p>;
-  if (rated?.of !== password) return <p id="strength">Measuring the password…</p>;
-  const { score, advice } = rated;
+  if (!password) return;
+  if (failed) return { failed: true };
+  return rated;
+}
+
+export const isWeak = (score: number) => score < ENOUGH;
+
+/** A word and a line along the bottom of the password field. */
+export default function Strength({ rating }: { rating: Rating }) {
+  if (rating.failed) return <span id="strength">Not measured</span>;
+  const { score } = rating;
   return (
-    <div id="strength">
-      <meter min={0} max={4} low={2} high={ENOUGH} optimum={4} value={Math.max(score, 0.25)} aria-label="Password strength" />
-      <span>Strength: {RATINGS[score]}</span>
-      {score < ENOUGH && (
-        <p className="warning">
-          Weak password: anyone with a picture of the code can keep guessing it.{advice && ` ${advice}`}
-        </p>
-      )}
-    </div>
+    <span id="strength" data-score={score}>
+      {RATINGS[score]}
+      <span
+        className="line"
+        role="meter"
+        aria-label="Password strength"
+        aria-valuemin={0}
+        aria-valuemax={4}
+        aria-valuenow={score}
+        aria-valuetext={RATINGS[score]}
+        style={{ width: `${Math.max(score, 0.5) * 25}%` }}
+      />
+    </span>
   );
 }

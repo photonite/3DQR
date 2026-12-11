@@ -44,7 +44,7 @@ export default function Unlock({ id, locked, error, onUnlock }: Props) {
       <p>
         <strong>This code is encrypted.</strong>
       </p>
-      <PasswordField id={`${id}-password`} label="Password" value={password} onChange={setPassword} />
+      <PasswordField id={`${id}-key`} label="Password" value={password} onChange={setPassword} />
       {failure && (
         <p role="alert" className="error">
           {failure}

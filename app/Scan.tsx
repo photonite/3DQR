@@ -5,6 +5,7 @@ import type { KeyCache } from "../lib/color-qr/crypto";
 import { attempt, type Content, type Opened } from "../lib/color-qr/payload";
 import { previewable, type ImageInfo } from "../lib/image";
 import type { Corners } from "../lib/vision/sampling";
+import Icon from "./Icon";
 import ImageOverlay from "./ImageOverlay";
 import { Download, unnamed } from "./Output";
 import ResultSheet from "./ResultSheet";
@@ -383,11 +384,16 @@ export default function Scan({ password }: { password: string }) {
   }, []);
 
   return (
-    <section className="card">
-      <h2>Scan with the camera</h2>
+    <div className="way scan">
       {!active && (
-        <button className="primary big" onClick={start}>
-          Scan with camera
+        <button className="tile" onClick={start} aria-labelledby="scan-title" aria-describedby="scan-hint">
+          <Icon path="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM12 9.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z" />
+          <span id="scan-title" className="tile-title">
+            Scan with camera
+          </span>
+          <span id="scan-hint" className="hint">
+            Point the camera at a code on another screen, with all four black corner squares in view.
+          </span>
         </button>
       )}
       {error && (
@@ -442,8 +448,9 @@ export default function Scan({ password }: { password: string }) {
               <input type="checkbox" checked={detect} onChange={(e) => choose(e.target.checked)} />
               Detect images
             </label>
+            <p className="detect-note">Shows a picture on top of its code while you scan.</p>
           </div>
-          <button ref={closer} className="stop" onClick={stop} aria-label="Stop">
+          <button ref={closer} className="stop" onClick={stop} aria-label="Stop" title="Close the scanner">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
@@ -462,7 +469,7 @@ export default function Scan({ password }: { password: string }) {
           }}
         />
       )}
-    </section>
+    </div>
   );
 }
 

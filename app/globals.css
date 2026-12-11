@@ -30,12 +30,25 @@ body {
 }
 a { color: var(--accent); }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* A slim rounded thumb and no track or arrows. Firefox takes only the standard properties, and Chrome would drop
+   the rules above them if it saw those too. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 3px solid transparent; border-radius: 999px; background: color-mix(in srgb, var(--muted) 45%, transparent) padding-box; }
+::-webkit-scrollbar-thumb:hover { border-width: 2px; background-color: var(--muted); }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+}
 .hidden-text, legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Frame */
 body { display: flex; flex-direction: column; min-height: 100dvh; }
 header, main { width: 100%; max-width: var(--frame, 40rem); margin: 0 auto; }
 main { padding-bottom: 2rem; }
+/* The free height of a short page goes to the page itself, for centering within it. */
+main:has(> .centered) { display: flex; flex: 1; flex-direction: column; }
+.centered { width: 100%; margin: auto 0; }
+.centered > h1, .centered > .lead { text-align: center; }
 /* Room for an uploaded image and its result side by side (see .upload-body). On every page,
    so that nothing changes width when moving between them. */
 @media (min-width: 60rem) {
@@ -150,11 +163,11 @@ textarea {
 .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-top: 0.75rem; }
 .row label { margin: 0; }
 .error { color: var(--danger); }
-.sources { display: flex; gap: 0.5rem; margin: 0 0 1rem; padding: 0; border: 0; }
-.sources label { display: flex; flex: 1; justify-content: center; margin: 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.75rem; font-weight: 600; cursor: pointer; transition: background-color 0.2s, color 0.2s; }
-.sources label:has(:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.sources label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
-.sources input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.choices { display: flex; gap: 0.5rem; margin: 0 0 1rem; padding: 0; border: 0; }
+.choices label { display: flex; flex: 1; justify-content: center; margin: 0; padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.75rem; font-weight: 600; cursor: pointer; transition: background-color 0.2s, color 0.2s; }
+.choices label:has(:checked) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.choices label:has(:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+.choices input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .file p { margin: 0 0 0.5rem; overflow-wrap: anywhere; }
 .file label { margin-top: 0.75rem; }
 .picker { position: relative; }
@@ -182,18 +195,115 @@ body:has(dialog[open]) { overflow: hidden; }
 .code-full .code { width: min(100%, 100dvh - 5rem); padding: 0; border-radius: 0; }
 .code-full button { background: #fff; color: #14151c; border-color: #c8c9d6; }
 
+/* What a page and its parts are for. */
+.lead { margin: -0.75rem 0 0; color: var(--muted); }
+.hint { margin: 0 0 0.75rem; color: var(--muted); font-size: 0.875rem; }
+.icon { width: 2rem; height: 2rem; fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.help { flex-shrink: 0; width: 1.75rem; min-height: 1.75rem; padding: 0; border-radius: 50%; color: var(--muted); font-size: 0.875rem; line-height: 1; }
+@media (pointer: coarse) {
+  .help { width: 2.75rem; min-height: 2.75rem; }
+}
+.explanation { width: min(20rem, 100% - 2rem); padding: 1rem 1.25rem; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.25); }
+.explanation::backdrop { background: rgb(0 0 0 / 0.3); }
+
+/* Reading: one panel, with the two ways in it and the password under them. */
+.ways { display: grid; gap: 1rem; }
+.way { display: flex; flex-direction: column; min-width: 0; }
+/* Each way of reading is one large button, as tall as its neighbor. */
+.tile { display: flex; flex-direction: column; flex: 1; align-items: center; justify-content: center; gap: 0.5rem; width: 100%; min-height: 11rem; margin: 0; padding: 1.5rem 1rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; transition: transform 0.15s, border-color 0.15s, background-color 0.15s; }
+.tile:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+button.tile:hover:enabled { filter: none; }
+.tile:active, button.tile:active:enabled { transform: scale(0.99); }
+.tile .icon { width: 2.75rem; height: 2.75rem; }
+.tile-title { font-size: 1.15rem; font-weight: 700; }
+.tile .hint { max-width: 22rem; margin: 0; font-weight: 400; }
+/* The file input itself is not seen, but takes the keyboard. */
+.way > input[type="file"] { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; }
+.way > input:focus-visible + .tile { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* An uploaded image takes the place of both buttons and of the password box, which would
+   otherwise stand beside the one that unlocks the result. "Clear" brings them back. */
+.clear { display: inline-flex; align-self: center; align-items: center; justify-content: center; gap: 0.4rem; min-width: 10rem; }
+.clear .icon { width: 1.1rem; height: 1.1rem; stroke: currentColor; stroke-width: 2; }
+.ways:has(.upload.used) .scan:not(:has(.scanner:not([hidden]))) { display: none; }
+.reading:has(.upload.used) .secret { display: none; }
+.scanner { width: 100%; text-align: left; }
+.secret { margin-top: 1rem; padding-top: 0.5rem; border-top: 1px solid var(--line); }
+.secret .icon { width: 1.25rem; height: 1.25rem; }
+.detect-note { color: var(--muted); font-size: 0.8rem; }
+@media (min-width: 48rem) {
+  .ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* A way in use needs the width, for the camera picture or the image with its result. */
+  .ways:has(.way.used, .scanner:not([hidden])) .way { grid-column: 1 / -1; }
+}
+@media (max-width: 40rem) {
+  .card.reading { padding: 0.75rem; }
+}
+/* A panel that takes a dropped file shows it over all it holds. */
+.droppable { position: relative; }
+.drop-notice { position: absolute; z-index: 1; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem; margin: 0; border: 3px dashed var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); color: var(--accent); font-size: 1.25rem; font-weight: 700; text-align: center; pointer-events: none; }
+.droppable[data-over] > .drop-notice { display: flex; }
+.drop-notice .icon { width: 3rem; height: 3rem; }
+
+/* Creating: the form, and beside it on wide screens the code. */
+.field-title { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; }
+/* The wrapper is the box that is seen; the textarea scrolls above the strip that holds the count. */
+.textbox { position: relative; display: flex; flex-direction: column; overflow: hidden; resize: vertical; padding-bottom: 2rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--background); }
+.textbox:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.textbox textarea { flex: 1; min-height: 0; border: 0; background: transparent; resize: none; }
+.textbox textarea:focus-visible { outline: 0; }
+.counter { position: absolute; right: 1.5rem; bottom: 0.5rem; margin: 0; color: var(--muted); font-size: 0.8rem; pointer-events: none; }
+.levels, .size { margin-top: 0.75rem; }
+.levels .choices { margin: 0; }
+.bar { height: 0.5rem; margin-bottom: 1rem; overflow: hidden; border-radius: 99px; background: var(--line); }
+.bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width 0.2s; }
+.bar.over span { background: var(--danger); }
+.file-area { margin-top: 0.5rem; text-align: center; }
+.file-area .hint { margin: 0; font-weight: 400; }
+.or { display: flex; align-items: center; gap: 0.75rem; margin: 0 0 0.5rem; color: var(--muted); font-size: 0.875rem; text-transform: uppercase; }
+.or::before, .or::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+.file-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.file-actions .picker { flex: 1; }
+.file-actions .picker label { flex-direction: column; gap: 0.25rem; height: 100%; padding-block: 0.75rem; }
+#chosen { margin: 0; padding: 1rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--background); text-align: center; }
+figcaption .hint { flex-basis: 100%; margin: 0; text-align: center; }
+.output.empty { display: none; }
+.placeholder { display: flex; align-items: center; justify-content: center; aspect-ratio: 1; max-width: 28rem; margin: 0 auto; padding: 1rem; border: 2px dashed var(--line); border-radius: var(--radius); color: var(--muted); text-align: center; }
+@media (min-width: 60rem) {
+  .create { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; align-items: start; }
+  .create > div { min-width: 0; }
+  .output.empty { display: block; }
+  .output figure { margin: 0; }
+}
+
 /* Passwords */
 .check { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; margin: 0; font-weight: 600; cursor: pointer; }
 .check input { width: 1.25rem; height: 1.25rem; margin: 0; accent-color: var(--accent); }
 .protect { margin-top: 0.75rem; }
+.protect-row { display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; }
+.protect-row .password { flex: 1; min-width: 0; margin: 0; }
+.protect-row #code-key { padding-right: 5.5rem; }
+#strength { position: absolute; inset: 1px 0.75rem; display: flex; align-items: center; justify-content: flex-end; color: var(--muted); font-size: 0.8rem; pointer-events: none; }
+#strength .line { position: absolute; left: 0; bottom: 0; height: 2px; border-radius: 999px; background: var(--rating, var(--accent)); transition: width 0.2s; }
+/* Very weak to strong. The line takes the plain color; the word a shade of it that can be read on the field. */
+#strength[data-score="0"] { --rating: #d50000; color: light-dark(#b00020, #ff6b6b); }
+#strength[data-score="1"] { --rating: #f4533c; color: light-dark(#c03a26, #ff9580); }
+#strength[data-score="2"] { --rating: #ff8c00; color: light-dark(#a35200, #ffab4d); }
+#strength[data-score="3"] { --rating: #f2c200; color: light-dark(#786000, #ffe066); }
+#strength[data-score="4"] { --rating: #12a150; color: light-dark(#0a7a3b, #5fd68a); }
+/* On a phone the word would cover most of what is typed: the line stays, and a weak one reddens the border too. */
+@media (max-width: 30rem) {
+  .protect-row #code-key { padding-right: 0.75rem; }
+  .protect-row .field:has(#strength[data-score="0"], #strength[data-score="1"]) input { border-color: var(--danger); }
+  #strength { font-size: 0; }
+}
 .password { margin: 0.5rem 0; }
 .password > div { display: flex; gap: 0.5rem; }
-.password input { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--background); color: var(--text); font: inherit; }
-.password button { min-width: 5rem; }
-#strength { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
-#strength meter { width: 10rem; height: 1rem; }
-#strength .warning { flex-basis: 100%; margin: 0.25rem 0 0; }
-.note { color: var(--muted); font-size: 0.875rem; }
+.password input.masked { -webkit-text-security: disc; }
+.password .field { position: relative; flex: 1; min-width: 0; }
+.password input { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.75rem; background: var(--background); color: var(--text); font: inherit; }
+.eye { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.75rem; padding: 0; color: var(--muted); }
+.eye[aria-pressed="true"] { color: var(--accent); }
+.eye svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .locked p { margin: 0 0 0.5rem; }
 
 /* An uploaded image, whole, with what was read from it. */
@@ -255,7 +365,7 @@ body:has(dialog[open]) { overflow: hidden; }
 
 /* The same query as FULL_SCREEN in Scan.tsx. */
 @media (max-width: 40rem), (max-height: 30rem) and (pointer: coarse) {
-  .scanner { position: fixed; z-index: 10; inset: 0; max-width: none; margin: 0; background: #000; color: #fff; }
+  .scanner { position: fixed; z-index: 10; inset: 0; width: auto; max-width: none; margin: 0; background: #000; color: #fff; }
   .scanner .viewfinder { position: absolute; inset: 0; border-radius: 0; }
   .scanner .preview { height: 100%; max-height: none; }
   .scanner-bar {
@@ -265,7 +375,7 @@ body:has(dialog[open]) { overflow: hidden; }
     padding: 2rem 1rem calc(1rem + env(safe-area-inset-bottom));
     background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
   }
-  .scanner #camera-size { color: #c8c9d6; }
+  .scanner #camera-size, .scanner .detect-note { color: #c8c9d6; }
   .stop {
     position: fixed;
     top: calc(0.75rem + env(safe-area-inset-top));

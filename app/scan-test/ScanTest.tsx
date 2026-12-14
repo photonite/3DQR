@@ -41,7 +41,8 @@ interface Run {
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
 const ms = (values: number[]) => (values.length ? `${Math.round(median(values))} ms` : "-");
 
-function summary({ reader, camera, side, code, picture, frames, seconds, first }: Run) {
+function summary(run: Run) {
+  const { reader, camera, side, code, picture, frames, seconds, first } = run;
   const marked = frames.filter((f) => f.located);
   const read = marked.filter((f) => f.read);
   const failed = marked.filter((f) => !f.read);
@@ -61,6 +62,28 @@ function summary({ reader, camera, side, code, picture, frames, seconds, first }
     "Read, failure": ms(failed.map((f) => f.readTime)),
   };
 }
+
+/** A run as the development server keeps it: settings and numbers, nothing of the code. */
+function entry(run: Run, partial: boolean) {
+  const { reader, camera, side, code, picture, frames } = run;
+  return {
+    kind: "scan",
+    agent: navigator.userAgent,
+    partial,
+    settings: { reader, camera, reducedTo: side, code, picture },
+    summary: summary(run),
+    frames: frames.map(({ located, read, layers, findTime, readTime, grabTime }) => ({
+      located,
+      read,
+      layers,
+      findTime,
+      readTime,
+      grabTime,
+    })),
+  };
+}
+
+const LOG = "/api/test-runs";
 
 const report = (runs: Run[]) =>
   runs
@@ -84,6 +107,36 @@ export default function ScanTest() {
   const session = useRef(0);
   const job = useRef<Job<Measured>>(undefined);
   const current = useRef<{ run: Run; began: number }>(undefined);
+  /** Whether the server takes runs (only a development server does), and what became of the last one. */
+  const [logging, setLogging] = useState(false);
+  const [stored, setStored] = useState<boolean>();
+
+  useEffect(() => {
+    fetch(LOG).then((r) => setLogging(r.ok), () => {});
+  }, []);
+
+  // A run on a phone can be lost when the browser is switched away: send what there is so far.
+  useEffect(() => {
+    if (!logging) return;
+    const hidden = () => {
+      const now = current.current;
+      if (document.visibilityState !== "hidden" || !now || !now.run.frames.length) return;
+      now.run.seconds = (performance.now() - now.began) / 1000;
+      navigator.sendBeacon(LOG, new Blob([JSON.stringify(entry(now.run, true))], { type: "application/json" }));
+    };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [logging]);
+
+  async function store(run: Run) {
+    setStored(undefined);
+    try {
+      const response = await fetch(LOG, { method: "POST", body: JSON.stringify(entry(run, false)) });
+      setStored(response.ok);
+    } catch {
+      setStored(false);
+    }
+  }
 
   useEffect(() => {
     if (!shown) return;
@@ -120,6 +173,7 @@ export default function ScanTest() {
     if (!done || !done.run.frames.length) return;
     done.run.seconds = (performance.now() - done.began) / 1000;
     setRuns((all) => [...all, done.run]);
+    if (logging) store(done.run);
   }
 
   async function start() {
@@ -199,7 +253,7 @@ export default function ScanTest() {
           ))}
         </div>
         {/* On white in every theme. */}
-        <canvas ref={canvas} className="code" hidden={!shown} aria-label="Test code" />
+        <canvas ref={canvas} className="code test-code" hidden={!shown} aria-label="Test code" />
       </section>
 
       <section className="card">
@@ -285,6 +339,11 @@ export default function ScanTest() {
               {copied ? "Copied ✓" : "Copy report"}
             </button>
           </div>
+          {logging && stored !== undefined && (
+            <p id="logged" role="status" className="detect-note">
+              {stored ? "The last run was stored by the development server." : "The last run could not be stored."}
+            </p>
+          )}
           {copied === false && <textarea readOnly rows={8} value={report(runs)} aria-label="Report" />}
         </section>
       )}

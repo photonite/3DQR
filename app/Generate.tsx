@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ENCRYPTION_OVERHEAD } from "../lib/color-qr/crypto";
-import { encode } from "../lib/color-qr/encode";
+import { encode, renderPart } from "../lib/color-qr/encode";
+import { writeGif } from "../lib/color-qr/gif";
+import { makeSeries, SERIES_MODULES } from "../lib/color-qr/series";
 import {
   ColorQRError,
   DEFAULT_LEVEL,
@@ -12,6 +14,7 @@ import {
 } from "../lib/color-qr/format";
 import {
   MAX_CONTENT_SIZE,
+  MAX_SERIES_SIZE,
   pack,
   type Content,
   type Packed,
@@ -24,6 +27,13 @@ import { useDrop } from "./useDrop";
 
 /** The largest code that a phone has been seen to scan. */
 const SCANNABLE_MODULES = 89;
+/** How long a code of an animation stays, in hundredths of a second. */
+const SPEEDS = [
+  { delay: 100, label: "Slow: 1 code a second" },
+  { delay: 50, label: "Normal: 2 codes a second" },
+  { delay: 25, label: "Fast: 4 codes a second" },
+];
+const DEFAULT_DELAY = 50;
 
 function toPNG({
   data,
@@ -62,7 +72,11 @@ export default function Generate() {
     of: string | Content;
     packed: Packed;
   }>();
-  const [code, setCode] = useState<{ url: string; modules: number }>();
+  const [code, setCode] = useState<{ url: string; modules: number; frames?: number; delay?: number }>();
+  /** Content as an animation of codes, which takes more. */
+  const [animate, setAnimate] = useState(false);
+  const [delay, setDelay] = useState(DEFAULT_DELAY);
+  const [making, setMaking] = useState<string>();
   const [error, setError] = useState<string>();
   const [protect, setProtect] = useState(false);
   const [password, setPassword] = useState("");
@@ -74,8 +88,13 @@ export default function Generate() {
   const latest = useRef(0);
   const chosen = useRef(0);
 
-  const max = maxDataSize(level);
   const size = file ? file.data.length : new TextEncoder().encode(text).length;
+  /** Only content too large for one code can be an animation. */
+  const large = size > maxDataSize(level);
+  const animating = animate && large;
+  /** The most the content may be: of one code, or of an animation. */
+  const limit = animating ? MAX_SERIES_SIZE : MAX_CONTENT_SIZE;
+  const max = animating ? MAX_SERIES_SIZE : maxDataSize(level);
 
   const input = file ?? text;
   // Never the size of an earlier input.
@@ -90,8 +109,8 @@ export default function Generate() {
   useEffect(() => {
     let stale = false;
     const current = content();
-    if (current.data.length > 0 && current.data.length <= MAX_CONTENT_SIZE) {
-      pack(current).then(
+    if (current.data.length > 0 && current.data.length <= MAX_SERIES_SIZE) {
+      pack(current, undefined, MAX_SERIES_SIZE).then(
         (result) => !stale && setMeasured({ of: input!, packed: result }),
         () => {}, // "Generate" states what is wrong.
       );
@@ -130,9 +149,9 @@ export default function Generate() {
     removeFile();
     const mine = chosen.current;
     // Before reading it: a huge file would fill the memory.
-    if (picked.size > MAX_CONTENT_SIZE) {
+    if (picked.size > MAX_SERIES_SIZE) {
       setError(
-        `The file is ${number(picked.size)} bytes; the most that can be packed is ${number(MAX_CONTENT_SIZE)} bytes.`,
+        `The file is ${number(picked.size)} bytes; the most that can be packed is ${number(MAX_SERIES_SIZE)} bytes, as an animation.`,
       );
       return;
     }
@@ -156,13 +175,32 @@ export default function Generate() {
     }
     setBusy(true);
     try {
-      const image = encode(
-        await pack(current, protect ? password : undefined),
-        level,
-      );
-      const blob = await toPNG(image);
-      if (mine === latest.current)
-        setCode({ url: URL.createObjectURL(blob), modules: image.modules });
+      if (animating) {
+        const parts = makeSeries(
+          await pack(current, protect ? password : undefined, MAX_SERIES_SIZE),
+        );
+        const gif = await writeGif(
+          parts.length,
+          (i) => renderPart(parts[i]),
+          delay,
+          (done) => mine === latest.current && setMaking(`Making frame ${done} of ${parts.length}…`),
+        );
+        if (mine === latest.current)
+          setCode({
+            url: URL.createObjectURL(new Blob([gif as Uint8Array<ArrayBuffer>], { type: "image/gif" })),
+            modules: SERIES_MODULES,
+            frames: parts.length,
+            delay,
+          });
+      } else {
+        const image = encode(
+          await pack(current, protect ? password : undefined),
+          level,
+        );
+        const blob = await toPNG(image);
+        if (mine === latest.current)
+          setCode({ url: URL.createObjectURL(blob), modules: image.modules });
+      }
     } catch (e) {
       if (mine === latest.current)
         setError(
@@ -172,6 +210,7 @@ export default function Generate() {
         );
     } finally {
       setBusy(false);
+      setMaking(undefined);
     }
   }
 
@@ -225,7 +264,7 @@ export default function Generate() {
                   {file ? "Choose another file" : "Upload or drop a file"}
                 </span>
                 <span id="limits" className="hint">
-                  Up to {number(MAX_CONTENT_SIZE / 1_000)} KB
+                  Up to {number(MAX_CONTENT_SIZE / 1_000)} KB, or {number(MAX_SERIES_SIZE / 1_000)} KB as an animation
                 </span>
               </label>
             </div>
@@ -270,6 +309,37 @@ export default function Generate() {
             </p>
           )}
         </div>
+        {(large || animating) && <div className="animate">
+          <div className="protect-row">
+            <label className="check">
+              <input
+                id="animate"
+                type="checkbox"
+                checked={animating}
+                onChange={(e) => (setAnimate(e.target.checked), clear())}
+              />
+              Animation of codes, for more data
+            </label>
+            <Help id="help-animate" label="About animations">
+              The content is split over many codes that play one after another, as a GIF you can download. Scan it
+              with the camera and keep it pointed at the screen: the scan collects the codes it can read, in any
+              order, and stops when it has the whole. It takes longer than one code, and holds up to{" "}
+              {number(MAX_SERIES_SIZE / 1_000)} KB.
+            </Help>
+          </div>
+          {animating && (
+            <label className="field">
+              <span>Speed</span>
+              <select id="speed" value={delay} onChange={(e) => (setDelay(Number(e.target.value)), clear())}>
+                {SPEEDS.map((s) => (
+                  <option key={s.delay} value={s.delay}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>}
         <div className="levels">
           <div className="field-title">
             <span id="level-title">Error correction</span>
@@ -290,6 +360,7 @@ export default function Generate() {
                   name="level"
                   value={l}
                   checked={level === l}
+                  disabled={animating}
                   onChange={() => (setLevel(l), clear())}
                 />
                 {l}
@@ -302,8 +373,8 @@ export default function Generate() {
             {/* The limit applies to what is stored, which compression can make smaller than the content. */}
             <span id="count" className={taken > max ? "error" : undefined}>
               {/* Past the content limit, how much room a code has no longer matters. */}
-              {size > MAX_CONTENT_SIZE
-                ? `${number(size)} bytes, over the limit of ${number(MAX_CONTENT_SIZE)} bytes`
+              {size > limit
+                ? `${number(size)} bytes, over the limit of ${number(limit)} bytes`
                 : (stored !== undefined && stored !== size
                     ? `${number(size)} bytes, stored in ${number(stored)} / ${number(max)} bytes`
                     : `${number(size)} / ${number(max)} bytes`) +
@@ -318,13 +389,18 @@ export default function Generate() {
           <div className={taken > max ? "bar over" : "bar"} aria-hidden="true">
             <span style={{ width: `${Math.min(100, (taken / max) * 100)}%` }} />
           </div>
+          {!animating && taken > max && size <= MAX_SERIES_SIZE && (
+            <p id="animate-hint" className="hint">
+              This is more than one code holds. Tick “Animation of codes” to carry it in many.
+            </p>
+          )}
         </div>
         <button
           className="primary big"
           onClick={generate}
           disabled={busy || loading}
         >
-          {busy ? "Generating…" : "Generate"}
+          {busy ? (making ?? "Generating…") : "Generate"}
         </button>
         {error && (
           <p role="alert" className="error">
@@ -335,6 +411,12 @@ export default function Generate() {
       <div className={code ? "output" : "output empty"}>
         {code ? (
           <figure>
+            {code.frames !== undefined && (
+              <p id="frames" className="hint">
+                {code.frames} codes, one round takes {Math.round((code.frames * (code.delay ?? DEFAULT_DELAY)) / 100)} s. Keep the
+                camera on the screen until the scan is complete.
+              </p>
+            )}
             {code.modules > SCANNABLE_MODULES && (
               <p id="hard" className="warning">
                 This code has {code.modules} squares per side and may be hard to
@@ -345,7 +427,7 @@ export default function Generate() {
             <img
               className="code"
               src={code.url}
-              alt="Generated color QR code"
+              alt={code.frames ? "Generated color QR animation" : "Generated color QR code"}
             />
             <figcaption className="row">
               <p className="hint">
@@ -360,10 +442,10 @@ export default function Generate() {
               <a
                 className="button"
                 href={code.url}
-                download="color-qr.png"
-                title="Save the code as an image"
+                download={code.frames ? "color-qr.gif" : "color-qr.png"}
+                title={code.frames ? "Save the animation as a GIF" : "Save the code as an image"}
               >
-                Download PNG
+                {code.frames ? "Download GIF" : "Download PNG"}
               </a>
             </figcaption>
             {/* A modal dialog also closes with Escape and with Android's back action. */}

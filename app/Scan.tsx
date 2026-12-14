@@ -75,6 +75,8 @@ export default function Scan({ password }: { password: string }) {
   const [error, setError] = useState<string>();
   const [waiting, setWaiting] = useState(false);
   const [found, setFound] = useState<Found>();
+  /** The codes of an animation held so far, and how many it needs. */
+  const [series, setSeries] = useState<{ have: number; need: number }>();
   /** What the scan ended with. */
   const [scanned, setScanned] = useState<Opened>();
   /** The newest password, for the loops that outlive a render. */
@@ -132,6 +134,7 @@ export default function Scan({ password }: { password: string }) {
     setWaiting(false);
     setSize(undefined);
     setFound(undefined);
+    setSeries(undefined);
     setPreview(undefined);
     if (entry.current) {
       entry.current = false;
@@ -179,6 +182,7 @@ export default function Scan({ password }: { password: string }) {
       frames++;
       if (frame.corners) marked++;
       setFound(frame.corners && { corners: frame.corners, width, height });
+      if (frame.series) setSeries(frame.series);
       // Counts and sizes only, to judge how scanning does on a given phone.
       if (frame.content || frames % 20 === 0) {
         const seconds = ((performance.now() - began) / 1000).toFixed(1);
@@ -424,6 +428,11 @@ export default function Scan({ password }: { password: string }) {
                   {preview
                     ? found ? "Image found." : "Looking for the code…"
                     : found ? "Code found, reading…" : "Looking for a code…"}
+                </p>
+              )}
+              {size && series && !preview && (
+                <p id="series-status">
+                  Animation: {series.have} of {series.need} codes. Keep the camera on the screen.
                 </p>
               )}
               {size && !preview && <p id="camera-size">Camera: {size}</p>}

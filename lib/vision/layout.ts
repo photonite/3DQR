@@ -79,13 +79,21 @@ export interface Box {
  * Draws only the part of the chart inside `box`, with the strip and the grid but no corner
  * markers. `unit` is the pixels per chart unit.
  */
-export function renderBox(palette: PaletteColors, size: number, cells: ArrayLike<number>, box: Box, unit: number): Pixels {
+export function renderBox(
+  palette: PaletteColors,
+  size: number,
+  cells: ArrayLike<number>,
+  box: Box,
+  unit: number,
+): Pixels {
   const width = Math.round((box.right - box.left) * unit);
   const height = Math.round((box.bottom - box.top) * unit);
   const data = new Uint8ClampedArray(width * height * 4).fill(255);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const color = colorAt(cells, size, palette.length, box.left + (x + 0.5) / unit, box.top + (y + 0.5) / unit, false);
+      const u = box.left + (x + 0.5) / unit;
+      const v = box.top + (y + 0.5) / unit;
+      const color = colorAt(cells, size, palette.length, u, v, false);
       if (color !== undefined) data.set(palette[color], (y * width + x) * 4);
     }
   }

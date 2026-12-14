@@ -3,7 +3,7 @@ import { MARGIN_PIXELS, UNIT_PIXELS, type Pixels } from "../vision/layout";
 import { ColorQRError, V1_LAYERS, unframe } from "./format";
 import { readLayer } from "./layers";
 import { nearestIndex } from "./palette";
-import { unpack, type Outcome } from "./payload";
+import { unpack, whole, type Outcome } from "./payload";
 import { readChannels } from "./channels";
 import { locateByFinders } from "./locate";
 import { readFromCorners } from "./read";
@@ -69,7 +69,7 @@ export async function decode(image: Pixels): Promise<Outcome> {
   if (corners) {
     try {
       const { content } = await readChannels(image, corners);
-      if (content) return content;
+      if (content) return whole(content);
       return await readFromCorners(image, corners, { refine: false });
     } catch (e) {
       if (!(e instanceof ColorQRError) || e.code !== "UNREADABLE") throw e;

@@ -6,3 +6,5 @@ export * from "./payload";
 export * from "./palette";
 export * from "./read";
 export * from "./locate";
+export * from "./series";
+export * from "./gif";

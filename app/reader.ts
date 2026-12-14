@@ -2,6 +2,7 @@
 
 import { ColorQRError, type ColorQRErrorCode } from "../lib/color-qr/format";
 import type { Outcome } from "../lib/color-qr/payload";
+import type { ScanFrame } from "../lib/color-qr/scan";
 import type { Pixels } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 
@@ -25,11 +26,7 @@ export interface Measured {
   readTime: number;
 }
 
-/** What one camera frame showed. */
-export interface Frame {
-  corners?: Corners;
-  content?: Outcome;
-}
+export type Frame = ScanFrame;
 
 export interface Request {
   id: number;

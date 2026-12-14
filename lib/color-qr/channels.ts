@@ -7,7 +7,7 @@ import { GRID, STRIP, type Pixels, type Rgb } from "../vision/layout";
 import { homography, sampleRect, UNIT_CORNERS, type Corners } from "../vision/sampling";
 import { ColorQRError, LAYERS, unframe } from "./format";
 import { PALETTE_8 } from "./palette";
-import { unpack, type Outcome } from "./payload";
+import { unpackRead, type Read } from "./payload";
 
 /** The channel of each layer: blue for the yellow one, red for cyan, green for magenta. */
 const CHANNEL = [2, 0, 1];
@@ -94,7 +94,7 @@ async function decodeLayer(picture: Pixels): Promise<Uint8Array | undefined> {
 
 export interface ChannelRead {
   /** Set once all layers are in and agree. */
-  content?: Outcome;
+  content?: Read;
   /** How many layers this picture gave. */
   read: number;
 }
@@ -135,7 +135,7 @@ export async function readChannels(image: Pixels, corners: Corners, held: Layers
       break;
     }
     held.fill(undefined);
-    return { content: await unpack(framed), read: fresh.size };
+    return { content: await unpackRead(framed), read: fresh.size };
   }
   return { read: fresh.size };
 }

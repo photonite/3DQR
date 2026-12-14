@@ -44,6 +44,10 @@ With **Detect images** ticked in the scanner, a code holding a picture is not cl
 
 Codes of more than 89 squares per side get a warning on the Create page, as they may be hard to scan with a camera. Uploading the PNG still works.
 
+## Animations, for more data
+
+Content over what one code holds, up to 100,000 bytes, can be made into an **animation of codes**: tick **Animation of codes** on the Create page. The content is split over many codes of 85 squares per side that play one after another, 2 a second by default (the Speed choice offers 1 and 4), as a GIF that the page shows and that you can download. Each code carries a mix of the blocks of the content, so the scan does not need them in order or all of them: it collects the codes it can read, the reading goes on over later rounds, and it stops by itself when the whole is complete and checked. Scan an animation with the camera on the Read page; reading an animation from an uploaded file is not supported. A password protects the whole animation. The largest animations take about 140 codes a round (70 s at the default speed) and a GIF of several megabytes.
+
 ## Passwords
 
 Tick **Protect with a password** on the Create page to encrypt the content and any file name. The page rates the password, taking account of common words and patterns, and warns about a weak one without refusing it. Anyone with the image of a code can keep guessing its password for as long as they like, so a long, unusual one matters. There is no way to recover a lost password.
@@ -78,7 +82,7 @@ The camera is asked for 1440p. Each frame is cut into its three color channels, 
 
 On one Android phone (Brave, development build), a code of 121 modules (about 3,000 bytes at error correction M) was read in about 1.7 seconds and about two frames in a second were read. Codes of 169 modules were not read at all.
 
-The **scan test** (`/scan-test`, linked from the color photo test) shows a test code of 53, 85, 121 or 169 modules, and times reading it with the camera of another device: the readers, the picture asked of the camera and the reduction can be chosen, and the report can be copied. Nothing is sent anywhere.
+The **scan test** (`/scan-test`, linked from the color photo test) shows a test code of 53, 85, 121 or 169 modules, and times reading it with the camera of another device: the readers, the picture asked of the camera and the reduction can be chosen, and the report can be copied. On the development server only, every finished run is also stored by itself, as one line of JSON in `logs/test-runs.jsonl` (ignored by git): the settings, the summary, and the timings and flags of every frame, with no code content and no pictures. A production build has no such route and sends nothing. Delete the file whenever you like.
 
 ## Color photo test
 

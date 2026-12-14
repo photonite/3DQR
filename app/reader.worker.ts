@@ -6,37 +6,9 @@ import { decode } from "../lib/color-qr/decode";
 import { ColorQRError } from "../lib/color-qr/format";
 import { locateByFinders } from "../lib/color-qr/locate";
 import { readFromCorners } from "../lib/color-qr/read";
+import { scan } from "../lib/color-qr/scan";
 import type { Pixels } from "../lib/vision/layout";
-import type { Frame, Measured, Reader, Reply, Request } from "./reader";
-
-/** After this many frames in a row without a code, the layers read so far are forgotten. */
-const LOST_FRAMES = 10;
-/** Every so often a frame the channels could not read is given to the older reader, which copes with other cases. */
-const FALLBACK_EVERY = 8;
-/** The code sizes that reader tries: it is slow when it fails. */
-const FALLBACK_SIZES = 2;
-
-let scanning = { session: 0, held: noLayers(), lost: 0, tried: 0 };
-
-/** Looks for a code in a camera frame. Not reading it is normal. */
-async function scan(image: Pixels, session: number): Promise<Frame> {
-  if (scanning.session !== session) scanning = { session, held: noLayers(), lost: 0, tried: 0 };
-  const corners = await locateByFinders(image);
-  if (!corners) {
-    if (++scanning.lost >= LOST_FRAMES) scanning.held.fill(undefined);
-    return {};
-  }
-  scanning.lost = 0;
-  try {
-    const { content } = await readChannels(image, corners, scanning.held);
-    if (content) return { corners, content };
-    if (++scanning.tried % FALLBACK_EVERY !== 0) return { corners };
-    return { corners, content: await readFromCorners(image, corners, { sizes: FALLBACK_SIZES, refine: false }) };
-  } catch (e) {
-    if (!(e instanceof ColorQRError)) throw e;
-    return { corners };
-  }
-}
+import type { Measured, Reader, Reply, Request } from "./reader";
 
 /** What a scan test run carries from frame to frame, as a scan would. */
 let testing = { run: 0, marked: 0, held: noLayers() };

@@ -6,11 +6,15 @@ import { ColorQRError } from "./format";
 
 /** Content before compression, in a code to be made or just read. */
 export const MAX_CONTENT_SIZE = 10_000;
+/** What an animation of codes may carry, before compression. */
+export const MAX_SERIES_SIZE = 100_000;
 export const MAX_NAME_SIZE = 255;
 
 export const FLAG_COMPRESSED = 1;
 export const FLAG_FILE = 2;
 export const FLAG_ENCRYPTED = 4;
+/** The stored bytes are a part of a series of codes, not content. */
+export const FLAG_PART = 8;
 
 export interface Content {
   data: Uint8Array;
@@ -22,10 +26,20 @@ export interface Content {
 export interface Locked {
   flags: number;
   stored: Uint8Array;
+  /** The most the content may come to once unpacked. A single code's limit if absent. */
+  limit?: number;
 }
 
 /** What reading a code gives: its content, or what a password is needed for. */
 export type Outcome = Content | { locked: Locked };
+
+/** One code of a series: the bytes of its part, to be put together with the others. */
+export interface Part {
+  part: Uint8Array;
+}
+
+/** What one code can be: a whole, or a part of an animation. */
+export type Read = Outcome | Part;
 
 /** Content as it is stored in a code. */
 export interface Packed {
@@ -96,13 +110,14 @@ async function through(
 export async function pack(
   { data, name }: Content,
   password?: string,
+  limit = MAX_CONTENT_SIZE,
 ): Promise<Packed> {
   if (data.length === 0)
     throw new ColorQRError("EMPTY", "There is no data to encode.");
-  if (data.length > MAX_CONTENT_SIZE) {
+  if (data.length > limit) {
     throw new ColorQRError(
       "TOO_LARGE",
-      `The content is ${data.length} bytes; the most that can be packed is ${MAX_CONTENT_SIZE} bytes.`,
+      `The content is ${data.length} bytes; the most that can be packed is ${limit} bytes.`,
     );
   }
   let flags = 0;
@@ -127,26 +142,38 @@ export async function pack(
   return { flags, stored: body, size: data.length };
 }
 
-export async function unpack({ flags, stored }: Locked): Promise<Outcome> {
-  if (flags & ~(FLAG_COMPRESSED | FLAG_FILE | FLAG_ENCRYPTED)) {
-    throw new ColorQRError(
-      "UNSUPPORTED_VERSION",
-      "This code uses an option that this app does not know.",
-    );
+export async function unpack(locked: Locked): Promise<Outcome> {
+  return whole(await unpackRead(locked));
+}
+
+/** What a code is when a whole is needed: a part of a series is not. */
+export function whole(read: Read): Outcome {
+  if ("part" in read) {
+    throw new ColorQRError("UNSUPPORTED_VERSION", "This is one frame of an animation. Scan the animation with the camera.");
   }
-  return flags & FLAG_ENCRYPTED
-    ? { locked: { flags, stored } }
-    : open({ flags, stored });
+  return read;
+}
+
+/** As `unpack`, but a part of a series is returned as it is. */
+export async function unpackRead(locked: Locked): Promise<Read> {
+  const { flags, stored } = locked;
+  if (flags & FLAG_PART) return flags === FLAG_PART ? { part: stored } : unsupported();
+  if (flags & ~(FLAG_COMPRESSED | FLAG_FILE | FLAG_ENCRYPTED)) return unsupported();
+  return flags & FLAG_ENCRYPTED ? { locked } : open(locked);
+}
+
+function unsupported(): never {
+  throw new ColorQRError("UNSUPPORTED_VERSION", "This code uses an option that this app does not know.");
 }
 
 /** The content of an encrypted code. */
 export async function unlock(
-  { flags, stored }: Locked,
+  { flags, stored, limit }: Locked,
   password: string,
   keys?: KeyCache,
 ): Promise<Content> {
   const plain = await decrypt(stored, flags, password, keys);
-  return open({ flags: flags & ~FLAG_ENCRYPTED, stored: plain });
+  return open({ flags: flags & ~FLAG_ENCRYPTED, stored: plain, limit });
 }
 
 /** A read code as far as it could be opened, and why no further. */
@@ -168,7 +195,7 @@ export async function attempt(
   }
 }
 
-async function open({ flags, stored }: Locked): Promise<Content> {
+async function open({ flags, stored, limit: most = MAX_CONTENT_SIZE }: Locked): Promise<Content> {
   const damaged = () =>
     new ColorQRError(
       "CORRUPTED",
@@ -178,7 +205,7 @@ async function open({ flags, stored }: Locked): Promise<Content> {
   if (flags & FLAG_COMPRESSED) {
     // A file's name comes on top of its content.
     const limit =
-      MAX_CONTENT_SIZE + (flags & FLAG_FILE ? 1 + MAX_NAME_SIZE : 0);
+      most + (flags & FLAG_FILE ? 1 + MAX_NAME_SIZE : 0);
     body = await through(
       stored,
       new DecompressionStream("deflate-raw"),
@@ -188,11 +215,11 @@ async function open({ flags, stored }: Locked): Promise<Content> {
     });
   }
   if (!(flags & FLAG_FILE)) {
-    if (body.length > MAX_CONTENT_SIZE) throw damaged();
+    if (body.length > most) throw damaged();
     return { data: body };
   }
   const start = 1 + body[0];
-  if (!(body.length > start) || body.length - start > MAX_CONTENT_SIZE)
+  if (!(body.length > start) || body.length - start > most)
     throw damaged();
   // The code may come from anywhere: the name is cleaned again.
   return {

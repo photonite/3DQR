@@ -10,3 +10,6 @@ public/zxing_reader.wasm
 photos/
 reports/
 certificates/
+
+# Test runs kept by the development server
+logs/

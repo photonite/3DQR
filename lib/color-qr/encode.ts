@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { GRID, renderBox, STRIP, type Box, type Pixels } from "../vision/layout";
 import { DEFAULT_LEVEL, frame, split, type Level } from "./format";
 import { PALETTE_8 } from "./palette";
-import type { Packed } from "./payload";
+import { FLAG_PART, type Packed } from "./payload";
 
 export const MIN_MODULE_PIXELS = 8;
 /** The white kept around the grid, in squares: half of the four the QR standard names, for a larger grid on the screen. */
@@ -30,6 +30,14 @@ export function codeBox(modules: number, unit: number): Box {
   return { left: GRID.x - quiet, right: GRID.x + GRID.side + quiet, top: GRID.y - above / unit, bottom: GRID.y + GRID.side + quiet };
 }
 
+/** The part of the chart an image of this many squares shows, and its pixels per chart unit. */
+function codeLayout(modules: number) {
+  // About 1000 pixels across, but a square of at least 8 pixels, and of a whole number of them.
+  const pixels = Math.max(MIN_MODULE_PIXELS, Math.round((1000 * GRID.side) / modules));
+  const unit = (pixels * modules) / GRID.side;
+  return { box: codeBox(modules, unit), unit };
+}
+
 /** Makes the image of a code from content packed by `pack`. */
 export function encode(packed: Packed, level: Level = DEFAULT_LEVEL): Code {
   return renderFrame(frame(packed, level), level);
@@ -46,9 +54,11 @@ export function renderFrame(framed: Uint8Array, level: Level): Code {
   for (let i = 0; i < cells.length; i++) {
     cells[i] = layers.reduce((v, layer, bit) => v | (layer.get(Math.floor(i / modules), i % modules) ? 1 << bit : 0), 0);
   }
-  // About 1000 pixels across, but a module of at least 8 pixels, and of a whole number of them.
-  const pixels = Math.max(MIN_MODULE_PIXELS, Math.round((1000 * GRID.side) / modules));
-  const unit = (pixels * modules) / GRID.side;
-  const box = codeBox(modules, unit);
+  const { box, unit } = codeLayout(modules);
   return { ...renderBox(PALETTE_8, modules, cells, box, unit), modules, box, unit };
+}
+
+/** The image of one code of a series, from the stored bytes `makeSeries` gives. */
+export function renderPart(part: Uint8Array): Code {
+  return renderFrame(frame({ flags: FLAG_PART, stored: part }, "M"), "M");
 }

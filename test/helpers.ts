@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { PNG } from "pngjs";
 import QRCode from "qrcode";
 import { prepareZXingModule } from "zxing-wasm/reader";
-import { frame, PALETTE_8, split, type Content, type Level, type Outcome, type RGBAImage } from "../lib/color-qr";
+import { frame, PALETTE_8, split, type Content, type Level, type Read, type RGBAImage } from "../lib/color-qr";
 import { GRID, renderLayout } from "../lib/vision/layout";
 
 // Load the decoder from disk, so tests never fetch it from a CDN.
@@ -30,8 +30,9 @@ export function randomBytes(length: number, seed = 1): Uint8Array {
 }
 
 /** The content of a code that is not encrypted. */
-export function plain(outcome: Outcome): Content {
+export function plain(outcome: Read): Content {
   if ("locked" in outcome) throw new Error("The code is encrypted.");
+  if ("part" in outcome) throw new Error("The code is a part of an animation.");
   return outcome;
 }
 

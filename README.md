@@ -47,3 +47,7 @@ At a glance:
 - A code, or an animation, holds one file at most. There are no folders.
 - Codes of 169 squares per side have never been read in phone tests, so the practical size is smaller.
 - The hidden message is hidden among this app's protected codes, not among all QR codes. See the [user guide](docs/user-guide.md#a-hidden-message).
+
+## License
+
+[MIT](LICENSE). The decoder, `zxing-wasm`, and the other dependencies keep their own licenses.

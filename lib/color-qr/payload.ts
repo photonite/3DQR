@@ -26,6 +26,8 @@ export interface Content {
 export interface Locked {
   flags: number;
   stored: Uint8Array;
+  /** What follows the stored bytes in the code, which only a locked code may use. */
+  tail?: Uint8Array;
   /** The most the content may come to once unpacked. A single code's limit if absent. */
   limit?: number;
 }
@@ -179,23 +181,7 @@ export async function unlock(
 /** A read code as far as it could be opened, and why no further. */
 export type Opened = { content: Content } | { locked: Locked; error?: string };
 
-/** What was read, unlocked if there is a password that does it; otherwise why not. */
-export async function attempt(
-  read: Outcome,
-  password: string,
-  keys?: KeyCache,
-): Promise<Opened> {
-  if (!("locked" in read)) return { content: read };
-  if (!password) return read;
-  try {
-    return { content: await unlock(read.locked, password, keys) };
-  } catch (e) {
-    if (!(e instanceof ColorQRError)) throw e;
-    return { locked: read.locked, error: e.message };
-  }
-}
-
-async function open({ flags, stored, limit: most = MAX_CONTENT_SIZE }: Locked): Promise<Content> {
+export async function open({ flags, stored, limit: most = MAX_CONTENT_SIZE }: Locked): Promise<Content> {
   const damaged = () =>
     new ColorQRError(
       "CORRUPTED",

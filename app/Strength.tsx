@@ -63,10 +63,10 @@ export const isWeak = (score: number) => score < ENOUGH;
 
 /** A word and a line along the bottom of the password field. */
 export default function Strength({ rating }: { rating: Rating }) {
-  if (rating.failed) return <span id="strength">Not measured</span>;
+  if (rating.failed) return <span className="strength">Not measured</span>;
   const { score } = rating;
   return (
-    <span id="strength" data-score={score}>
+    <span className="strength" data-score={score}>
       {RATINGS[score]}
       <span
         className="line"

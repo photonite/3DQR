@@ -2,7 +2,8 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type Ref } from "react";
 import { ColorQRError } from "../lib/color-qr/format";
-import { attempt, type Opened } from "../lib/color-qr/payload";
+import { type Opened } from "../lib/color-qr/payload";
+import { attempt } from "../lib/color-qr/hidden";
 import { loadPhoto, PhotoView, type Photo } from "./photo";
 import Icon from "./Icon";
 import Output from "./Output";

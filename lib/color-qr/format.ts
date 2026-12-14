@@ -49,18 +49,22 @@ export function crc32(data: Uint8Array): number {
 
 /**
  * Adds the header to packed content and zero-pads to a multiple of the layer count.
- * Header: "CQ", version, flags, stored length (2 bytes), CRC-32 of the stored bytes.
+ * Header: "CQ", version, flags, stored length (2 bytes), CRC-32 of the stored bytes. A tail may follow
+ * the stored bytes; otherwise only the zeros that make the length a multiple of the layer count do.
  */
-export function frame({ flags, stored }: { flags: number; stored: Uint8Array }, level: Level): Uint8Array {
+export function frame(
+  { flags, stored, tail = new Uint8Array(0) }: { flags: number; stored: Uint8Array; tail?: Uint8Array },
+  level: Level,
+): Uint8Array {
   if (stored.length === 0) throw new ColorQRError("EMPTY", "There is no data to encode.");
   const max = maxDataSize(level);
-  if (stored.length > max) {
+  if (stored.length + tail.length > max) {
     throw new ColorQRError(
       "TOO_LARGE",
-      `The content takes ${stored.length} bytes; the maximum at level ${level} is ${max} bytes.`,
+      `The content takes ${stored.length + tail.length} bytes; the maximum at level ${level} is ${max} bytes.`,
     );
   }
-  const out = new Uint8Array(Math.ceil((HEADER_SIZE + stored.length) / LAYERS) * LAYERS);
+  const out = new Uint8Array(Math.ceil((HEADER_SIZE + stored.length + tail.length) / LAYERS) * LAYERS);
   const view = new DataView(out.buffer);
   out.set(MAGIC, 0);
   view.setUint8(2, FORMAT_VERSION);
@@ -68,6 +72,8 @@ export function frame({ flags, stored }: { flags: number; stored: Uint8Array }, 
   view.setUint16(4, stored.length);
   view.setUint32(6, crc32(stored));
   out.set(stored, HEADER_SIZE);
+  // After the stored bytes, which the length in the header ends: readers leave it alone.
+  out.set(tail, HEADER_SIZE + stored.length);
   return out;
 }
 
@@ -78,7 +84,7 @@ export function split(framed: Uint8Array): Uint8Array[] {
 }
 
 /** The stored bytes of a code and how they are packed. */
-export function unframe(parts: Uint8Array[]): { flags: number; stored: Uint8Array } {
+export function unframe(parts: Uint8Array[]): { flags: number; stored: Uint8Array; tail: Uint8Array } {
   const size = parts[0].length;
   const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   parts.reduce((offset, p) => (joined.set(p, offset), offset + p.length), 0);
@@ -101,5 +107,5 @@ export function unframe(parts: Uint8Array[]): { flags: number; stored: Uint8Arra
   if (length === 0 || stored.length !== length || crc32(stored) !== view.getUint32(header - 4)) {
     throw new ColorQRError("CORRUPTED", "The data is damaged: checksum or length does not match.");
   }
-  return { flags, stored };
+  return { flags, stored, tail: joined.slice(header + length) };
 }

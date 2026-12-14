@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { KeyCache } from "../lib/color-qr/crypto";
-import { attempt, type Content, type Opened } from "../lib/color-qr/payload";
+import { type Content, type Opened } from "../lib/color-qr/payload";
+import { attempt } from "../lib/color-qr/hidden";
 import { previewable, type ImageInfo } from "../lib/image";
 import { GRID } from "../lib/vision/layout";
 import { homography, UNIT_CORNERS, type Corners } from "../lib/vision/sampling";

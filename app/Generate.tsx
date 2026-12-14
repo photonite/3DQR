@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ENCRYPTION_OVERHEAD } from "../lib/color-qr/crypto";
 import { encode, renderPart } from "../lib/color-qr/encode";
+import { encodeHidden, HIDDEN_OVERHEAD } from "../lib/color-qr/hidden";
 import { writeGif } from "../lib/color-qr/gif";
 import { makeSeries, SERIES_MODULES } from "../lib/color-qr/series";
 import {
@@ -80,8 +81,15 @@ export default function Generate() {
   const [error, setError] = useState<string>();
   const [protect, setProtect] = useState(false);
   const [password, setPassword] = useState("");
+  /** A message hidden in a protected code, and its own password. */
+  const [hide, setHide] = useState(false);
+  const [message, setMessage] = useState("");
+  const [secret, setSecret] = useState("");
+  /** Bytes the hidden message takes once packed. */
+  const [hiddenSize, setHiddenSize] = useState(0);
   const [insecure, setInsecure] = useState(false);
   const rating = useStrength(password, protect);
+  const secretRating = useStrength(secret, protect && hide);
   const [busy, setBusy] = useState(false);
   const full = useRef<HTMLDialogElement>(null);
   /** Counts changes of the input, so that work for earlier input is dropped. */
@@ -93,6 +101,9 @@ export default function Generate() {
   const large = size > maxDataSize(level);
   const animating = animate && large;
   /** The most the content may be: of one code, or of an animation. */
+  /** A protected single code is filled to its end, and may hold a hidden message. */
+  const filled = protect && !animating;
+  const hiding = filled && hide;
   const limit = animating ? MAX_SERIES_SIZE : MAX_CONTENT_SIZE;
   const max = animating ? MAX_SERIES_SIZE : maxDataSize(level);
 
@@ -101,7 +112,11 @@ export default function Generate() {
   const packed =
     measured && measured.of === input ? measured.packed : undefined;
   const stored =
-    packed && packed.stored.length + (protect ? ENCRYPTION_OVERHEAD : 0);
+    packed &&
+    packed.stored.length +
+      (protect ? ENCRYPTION_OVERHEAD : 0) +
+      // The smallest block of the fill, and the message in it.
+      (filled ? HIDDEN_OVERHEAD + (hiding ? hiddenSize : 0) : 0);
 
   const content = (): Content =>
     file ?? { data: new TextEncoder().encode(text) };
@@ -119,6 +134,19 @@ export default function Generate() {
       stale = true;
     };
   }, [text, file]);
+
+  useEffect(() => {
+    let stale = false;
+    const data = new TextEncoder().encode(message);
+    if (!data.length || data.length > MAX_CONTENT_SIZE) return setHiddenSize(data.length);
+    pack({ data }).then(
+      (result) => !stale && setHiddenSize(result.stored.length),
+      () => {},
+    );
+    return () => {
+      stale = true;
+    };
+  }, [message]);
 
   useEffect(() => setInsecure(!window.isSecureContext), []);
 
@@ -173,6 +201,14 @@ export default function Generate() {
       setError("Enter a password, or untick “Protect with a password”.");
       return;
     }
+    if (hiding && !message) {
+      setError("Enter the message to hide, or untick “Hide a message in the code”.");
+      return;
+    }
+    if (hiding && !secret) {
+      setError("Enter a password for the hidden message.");
+      return;
+    }
     setBusy(true);
     try {
       if (animating) {
@@ -193,10 +229,16 @@ export default function Generate() {
             delay,
           });
       } else {
-        const image = encode(
-          await pack(current, protect ? password : undefined),
-          level,
-        );
+        const packed = await pack(current, protect ? password : undefined);
+        const image = filled
+          ? (
+              await encodeHidden(packed, level, {
+                hidden: hiding ? { data: new TextEncoder().encode(message) } : undefined,
+                password: secret,
+                room: 0,
+              })
+            ).code
+          : encode(packed, level);
         const blob = await toPNG(image);
         if (mine === latest.current)
           setCode({ url: URL.createObjectURL(blob), modules: image.modules });
@@ -307,6 +349,45 @@ export default function Generate() {
             <p className="warning">
               Passwords need a secure address: open this page over HTTPS.
             </p>
+          )}
+          {filled && (
+            <>
+              <div className="protect-row">
+                <label className="check">
+                  <input
+                    id="hide"
+                    type="checkbox"
+                    checked={hide}
+                    onChange={(e) => (setHide(e.target.checked), clear())}
+                  />
+                  Hide a message in the code
+                </label>
+                <Help id="help-hide" label="About hiding a message">
+                  A second message is hidden in the free space of the code, locked with its own password. Scanning the
+                  code with that password shows it instead of the content. A code with a password always has its free
+                  space filled, so one with a message looks like one without. This hides the message, not that the code
+                  is locked, and the code is larger by what the message takes.
+                </Help>
+              </div>
+              {hiding && (
+                <div className="hide-fields">
+                  <label htmlFor="hidden-message">Message to hide</label>
+                  <input
+                    id="hidden-message"
+                    value={message}
+                    onChange={(e) => (setMessage(e.target.value), clear())}
+                  />
+                  <PasswordField
+                    id="hidden-key"
+                    label="Password of the hidden message"
+                    value={secret}
+                    onChange={(v) => (setSecret(v), clear())}
+                  >
+                    {secretRating && <Strength rating={secretRating} />}
+                  </PasswordField>
+                </div>
+              )}
+            </>
           )}
         </div>
         {(large || animating) && <div className="animate">

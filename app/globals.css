@@ -981,10 +981,35 @@ figcaption .hint {
   min-width: 0;
   margin: 0;
 }
-.protect-row #code-key {
+.protect-row #code-key,
+.hide-fields #hidden-key {
   padding-right: 5.5rem;
 }
-#strength {
+/* The message to hide and its password, under the checkbox that asks for them. */
+.hide-fields {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.5rem;
+}
+.hide-fields > label,
+.hide-fields .password label {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.hide-fields > input {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+}
+.hide-fields .password {
+  margin: 0;
+}
+.strength {
   position: absolute;
   inset: 1px 0.75rem;
   display: flex;
@@ -994,7 +1019,7 @@ figcaption .hint {
   font-size: 0.8rem;
   pointer-events: none;
 }
-#strength .line {
+.strength .line {
   position: absolute;
   left: 0;
   bottom: 0;
@@ -1004,23 +1029,23 @@ figcaption .hint {
   transition: width 0.2s;
 }
 /* Very weak to strong. The line takes the plain color; the word a shade of it that can be read on the field. */
-#strength[data-score="0"] {
+.strength[data-score="0"] {
   --rating: #d50000;
   color: light-dark(#b00020, #ff6b6b);
 }
-#strength[data-score="1"] {
+.strength[data-score="1"] {
   --rating: #f4533c;
   color: light-dark(#c03a26, #ff9580);
 }
-#strength[data-score="2"] {
+.strength[data-score="2"] {
   --rating: #ff8c00;
   color: light-dark(#a35200, #ffab4d);
 }
-#strength[data-score="3"] {
+.strength[data-score="3"] {
   --rating: #f2c200;
   color: light-dark(#786000, #ffe066);
 }
-#strength[data-score="4"] {
+.strength[data-score="4"] {
   --rating: #12a150;
   color: light-dark(#0a7a3b, #5fd68a);
 }
@@ -1030,11 +1055,11 @@ figcaption .hint {
     padding-right: 0.75rem;
   }
   .protect-row
-    .field:has(#strength[data-score="0"], #strength[data-score="1"])
+    .field:has(.strength[data-score="0"], .strength[data-score="1"])
     input {
     border-color: var(--danger);
   }
-  #strength {
+  .strength {
     font-size: 0;
   }
 }

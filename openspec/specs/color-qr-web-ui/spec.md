@@ -252,7 +252,7 @@ The Create page SHALL offer an optional checkbox that protects the code with a p
 
 #### Scenario: Room taken
 - **WHEN** the checkbox is ticked
-- **THEN** the stored size shown includes the room encryption takes
+- **THEN** the stored size shown includes the room encryption takes, the room the fill of the code needs, and the hidden message if there is one
 
 #### Scenario: Password changed
 - **WHEN** the user changes the password or the checkbox after generating
@@ -458,3 +458,26 @@ The user SHALL be able to drag a file onto the Read page's reading panel or the 
 #### Scenario: Unreadable file dropped
 - **WHEN** a file that is not a PNG or JPEG is dropped on the reading panel
 - **THEN** an error message is shown, and the browser does not open the file
+
+### Requirement: Hide a message in a protected code
+When a password protects the code and the content is a single code, the Create page SHALL offer to hide a message in it, with a field for the message and a field for its own password, whose explanation says what is and is not hidden. The two passwords MUST differ, and an animation MUST NOT offer it.
+
+#### Scenario: Hidden message
+- **WHEN** the user hides a message with its password and generates a code
+- **THEN** a code is made that shows the public content with the first password and the message with the second
+
+#### Scenario: Same password
+- **WHEN** the two passwords are the same
+- **THEN** an error says that they must differ and no code is offered
+
+#### Scenario: No second password
+- **WHEN** a message is given and its password is empty
+- **THEN** an error asks for the password and no code is offered
+
+#### Scenario: Message too large
+- **WHEN** the message and the content together are more than the code holds
+- **THEN** the size shown states how many are too many and no code is offered
+
+#### Scenario: Animation
+- **WHEN** the content is made into an animation
+- **THEN** no option to hide a message is offered

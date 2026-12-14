@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { attempt, type Content, type Locked } from "../lib/color-qr/payload";
+import { type Content, type Locked } from "../lib/color-qr/payload";
+import { attempt } from "../lib/color-qr/hidden";
 import PasswordField from "./PasswordField";
 
 interface Props {

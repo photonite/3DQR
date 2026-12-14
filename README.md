@@ -48,6 +48,14 @@ Codes of more than 89 squares per side get a warning on the Create page, as they
 
 Content over what one code holds, up to 100,000 bytes, can be made into an **animation of codes**: tick **Animation of codes** on the Create page. The content is split over many codes of 85 squares per side that play one after another, 2 a second by default (the Speed choice offers 1 and 4), as a GIF that the page shows and that you can download. Each code carries a mix of the blocks of the content, so the scan does not need them in order or all of them: it collects the codes it can read, the reading goes on over later rounds, and it stops by itself when the whole is complete and checked. Scan an animation with the camera on the Read page; reading an animation from an uploaded file is not supported. A password protects the whole animation. The largest animations take about 140 codes a round (70 s at the default speed) and a GIF of several megabytes.
 
+## A hidden message
+
+A code protected with a password can hide a second message. On the Create page, tick **Protect with a password**, then **Hide a message in the code**, and give the message and its own password, which must differ from the first. The public content is as always. After it, every layer is filled to the last byte it can hold: with the hidden message, locked by the second password, and random bytes after it. A protected code with no hidden message is a decoy, filled with random bytes, so that the two cannot be told apart by their bytes. The page `/stego-test` compares a secret with a decoy and lets you choose the room.
+
+Reading takes one password, on the Read page, the camera scan or the unlock form: it is tried on the public content, then on the hidden message, and "Wrong password" is the only answer when neither opens, whether or not a message is there.
+
+What is hidden is the message, not that the code is locked, and not that this app made it: the fill is what this app does to a protected code, so the message is hidden among such codes, not among all QR codes. Every protected code is larger by the fill (at least 47 bytes) and by the message, and a larger code is harder to read. Codes made before this, and animations, have no fill and cannot hide a message.
+
 ## Passwords
 
 Tick **Protect with a password** on the Create page to encrypt the content and any file name. The page rates the password, taking account of common words and patterns, and warns about a weak one without refusing it. Anyone with the image of a code can keep guessing its password for as long as they like, so a long, unusual one matters. There is no way to recover a lost password.

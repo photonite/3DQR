@@ -9,3 +9,4 @@ export * from "./locate";
 export * from "./series";
 export * from "./gif";
 export * from "./hidden";
+export * from "./fill";

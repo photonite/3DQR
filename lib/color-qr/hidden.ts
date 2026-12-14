@@ -1,12 +1,11 @@
 // A second message in the free space of a locked code. The frame of a code may be longer than the
-// stored bytes; readers stop at the length in the header. Here that tail is filled, to the last
-// byte the QR codes can hold, with a block locked by a second password, and a code with no hidden
-// message gets random bytes of the same size, so that the two look alike.
+// stored bytes; readers stop at the length in the header. That tail is filled with a block locked
+// by a second password, and a code with no hidden message gets random bytes of the same size, so
+// that the two look alike. This file seals and opens the tail, which reading needs; `fill.ts`
+// sizes it and makes the code, which needs the QR encoder.
 
-import QRCode from "qrcode";
 import { decrypt, encrypt, ENCRYPTION_OVERHEAD, type KeyCache } from "./crypto";
-import { renderFrame, type Code } from "./encode";
-import { ColorQRError, frame, HEADER_SIZE, LAYERS, type Level } from "./format";
+import { ColorQRError } from "./format";
 import {
   FLAG_ENCRYPTED,
   MAX_CONTENT_SIZE,
@@ -17,58 +16,14 @@ import {
   type Locked,
   type Opened,
   type Outcome,
-  type Packed,
 } from "./payload";
 
 /** Inside the lock: the flags of the hidden content and the length of its stored bytes. */
 const INNER_HEADER = 3;
 /** What a hidden block takes beside the message. */
 export const HIDDEN_OVERHEAD = ENCRYPTION_OVERHEAD + INNER_HEADER;
-/** The most a layer can hold beyond what it needs, when looking for the room of a QR version. */
-const SEARCH_SPAN = 700;
 
 type Bytes = Uint8Array<ArrayBuffer>;
-
-/** The version of QR code that holds this many bytes in byte mode. */
-function versionFor(bytes: number, level: Level): number {
-  return QRCode.create([{ data: new Uint8Array(bytes), mode: "byte" }], { errorCorrectionLevel: level }).version;
-}
-
-/** The most bytes a QR code of this version holds in byte mode, from `least` that it does. */
-function capacity(version: number, level: Level, least: number): number {
-  const fits = (bytes: number) => {
-    try {
-      QRCode.create([{ data: new Uint8Array(bytes), mode: "byte" }], { errorCorrectionLevel: level, version });
-      return true;
-    } catch {
-      return false;
-    }
-  };
-  let low = least;
-  let high = least + SEARCH_SPAN;
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2);
-    if (fits(mid)) low = mid;
-    else high = mid - 1;
-  }
-  return low;
-}
-
-/**
- * The size of the tail that fills the code: at least `room` bytes for a hidden message, and so
- * much more as the QR version that results has left over.
- */
-export function tailSize(storedLength: number, room: number, level: Level): number {
-  const wanted = HIDDEN_OVERHEAD + Math.max(0, room);
-  const layer = Math.ceil((HEADER_SIZE + storedLength + wanted) / LAYERS);
-  let full;
-  try {
-    full = capacity(versionFor(layer, level), level, layer);
-  } catch {
-    throw new ColorQRError("TOO_LARGE", `A code at level ${level} cannot hold that much: ${room} bytes of room.`);
-  }
-  return full * LAYERS - HEADER_SIZE - storedLength;
-}
 
 /** How many bytes of a hidden message a tail of this size takes. */
 export const roomOf = (tail: number) => Math.max(0, tail - HIDDEN_OVERHEAD);
@@ -118,7 +73,8 @@ async function openTail(locked: Locked, password: string, keys?: KeyCache): Prom
   const block = tail.length >= HIDDEN_OVERHEAD + 1 ? tail : random(HIDDEN_OVERHEAD + 1);
   const plain = await decrypt(block, flags, password, keys);
   const length = new DataView(plain.buffer, plain.byteOffset).getUint16(1);
-  if (INNER_HEADER + length > plain.length || tail.length < HIDDEN_OVERHEAD + 1) throw wrong();
+  // Only a block that was locked with this password gets here, so this is damage.
+  if (INNER_HEADER + length > plain.length) throw new ColorQRError("CORRUPTED", "The hidden message is damaged.");
   return open({ flags: plain[0], stored: plain.slice(INNER_HEADER, INNER_HEADER + length), limit: locked.limit ?? MAX_CONTENT_SIZE });
 }
 
@@ -187,48 +143,4 @@ export function spread(bytes: Uint8Array): Spread {
     ones: share,
     random: bits > 0 && chiSquare <= 50 && Math.abs(share - 0.5) <= 5 / Math.sqrt(bits),
   };
-}
-
-/** A code made to hide in, with how it was filled. */
-export interface HiddenCode {
-  code: Code;
-  /** Bytes of the tail, which fills the code. */
-  tail: Uint8Array;
-  /** Bytes a hidden message may take, and how many it does. */
-  room: number;
-  used: number;
-}
-
-/**
- * The code of locked content, its free space filled to the end: with `hidden` locked by
- * `password` if given, and otherwise with random bytes. At least `room` bytes are kept for a message.
- */
-export async function encodeHidden(
-  packed: Packed,
-  level: Level,
-  { hidden, password, room }: { hidden?: Content; password?: string; room: number },
-): Promise<HiddenCode> {
-  if (!(packed.flags & FLAG_ENCRYPTED)) {
-    throw new ColorQRError("CORRUPTED", "Only a locked code can hide a message.");
-  }
-  let tail: Uint8Array;
-  let used = 0;
-  let size: number;
-  if (hidden) {
-    if (!password) throw new ColorQRError("EMPTY", "Enter a password for the hidden message.");
-    // The first password would answer for it.
-    const same = await decrypt(packed.stored, packed.flags, password).then(
-      () => true,
-      () => false,
-    );
-    if (same) throw new ColorQRError("CORRUPTED", "The two passwords must differ.");
-    used = (await pack(hidden)).stored.length;
-    // At least what the message takes.
-    size = tailSize(packed.stored.length, Math.max(room, used), level);
-    tail = await hiddenTail(hidden, password, packed.flags, size);
-  } else {
-    size = tailSize(packed.stored.length, room, level);
-    tail = decoyTail(size);
-  }
-  return { code: renderFrame(frame({ ...packed, tail }, level), level), tail, room: roomOf(size), used };
 }

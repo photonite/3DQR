@@ -3,7 +3,7 @@
 // is an ordinary black-and-white QR code, which the decoder reads by its own patterns.
 
 import { readBarcodes } from "zxing-wasm/reader";
-import { GRID, STRIP, type Pixels, type Rgb } from "../vision/layout";
+import { GRID, STRIP, type Pixels } from "../vision/layout";
 import { homography, sampleRect, UNIT_CORNERS, type Corners } from "../vision/sampling";
 import { ColorQRError, LAYERS, unframe } from "./format";
 import { PALETTE_8 } from "./palette";

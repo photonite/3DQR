@@ -15,7 +15,7 @@ interface ChartPalette {
   names: readonly string[];
 }
 
-/** 16 colors: format version 1's table. 8 colors: version 2's. White is first, black last. */
+/** 16 colors: format version 1's table. 8 colors: the table of versions 2 to 4. White is first, black last. */
 export const PALETTES: Record<PaletteSize, ChartPalette> = {
   16: {
     colors: PALETTE,

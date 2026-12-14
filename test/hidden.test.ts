@@ -109,6 +109,13 @@ describe("a hidden message", () => {
     expect(decoy.tail.length).toBeGreaterThanOrEqual(47);
   });
 
+  test("with the room fixed, a message that does not fit it is refused", async () => {
+    const packed = await pack(text("public"), "first");
+    await expect(
+      encodeHidden(packed, "M", { hidden: { data: randomBytes(3000) }, password: "second", room: 10, grow: false }),
+    ).rejects.toThrow(/room is/);
+  });
+
   test("a message beyond what a code holds is refused, and equal passwords too", async () => {
     const packed = await pack(text("public"), "first");
     await expect(encodeHidden(packed, "M", { hidden: { data: randomBytes(7000) }, password: "second", room: 10 })).rejects.toThrow(/cannot hold/);

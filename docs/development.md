@@ -28,7 +28,8 @@ lib/color-qr/     the codec
   scan.ts         what the scanner does with a series of camera frames
   series.ts       animation: blocks, frames, collecting them
   gif.ts          the animation as a GIF
-  hidden.ts       the tail: hidden message, decoy, opening with one password
+  hidden.ts       the tail: sealing a hidden message, a decoy, opening with one password
+  fill.ts         the size of the tail for a QR version, and the code with a filled tail
 lib/vision/       sampling, alignment, layout and color helpers
 lib/color-test/   the color photo test
 app/              pages (Read /, Create /generate, tests) and their components

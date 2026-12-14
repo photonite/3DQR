@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ColorQRError } from "../../lib/color-qr/format";
 import type { KeyCache } from "../../lib/color-qr/crypto";
-import { encodeHidden, openEither, spread, type Spread } from "../../lib/color-qr/hidden";
+import { encodeHidden } from "../../lib/color-qr/fill";
+import { openEither, spread, type Spread } from "../../lib/color-qr/hidden";
 import { pack, type Content, type Locked } from "../../lib/color-qr/payload";
 import PasswordField from "../PasswordField";
 import { loadPhoto } from "../photo";
@@ -17,7 +18,7 @@ const shown = (content: Content) => {
   return content.name !== undefined ? `File ${content.name}, ${content.data.length} bytes` : text;
 };
 
-const say = (e: unknown) => (e instanceof ColorQRError ? e.message : e instanceof Error ? e.message : "Something went wrong.");
+const say = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong.");
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -73,6 +74,8 @@ export default function StegoTest() {
       hidden: withHidden ? { data: encoder.encode(hiddenText || "hidden") } : undefined,
       password: second,
       room,
+      // The room is the user's choice here: a larger message is refused, not made room for.
+      grow: false,
     });
   }
 

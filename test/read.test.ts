@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { encode, readFromCorners } from "../lib/color-qr";
-import { GRID } from "../lib/vision/layout";
 import type { Corners } from "../lib/vision/sampling";
 import { randomBytes } from "./helpers";
 import { curved, photograph, TILTED, type Shot } from "./photo";
@@ -10,8 +9,6 @@ const CAPACITY = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 36
 const dataFor = (modules: number) => randomBytes(CAPACITY[(modules - 21) / 4] * 3 - 10, modules);
 // Random bytes do not compress, so they are stored as they are.
 const codeOf = (data: Uint8Array) => encode({ flags: 0, stored: data, size: data.length });
-/** Photo pixels per module of a tilted shot, roughly. */
-const modulePixels = (modules: number) => (1150 * GRID.side) / modules;
 const CAST: [number, number][] = [[0.55, 70], [0.5, 20], [0.45, 10]];
 
 async function read(modules: number, shot: Shot, clicked: Corners = shot.to ?? TILTED) {

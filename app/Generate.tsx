@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { ENCRYPTION_OVERHEAD } from "../lib/color-qr/crypto";
 import { encode, renderPart } from "../lib/color-qr/encode";
-import { encodeHidden, HIDDEN_OVERHEAD } from "../lib/color-qr/hidden";
+import { encodeHidden } from "../lib/color-qr/fill";
+import { HIDDEN_OVERHEAD } from "../lib/color-qr/hidden";
 import { writeGif } from "../lib/color-qr/gif";
 import { makeSeries, SERIES_MODULES } from "../lib/color-qr/series";
 import {
